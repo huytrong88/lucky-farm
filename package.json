@@ -1,9 +1,6 @@
 {
   "name": "lucky-farm",
-  "version": "6.0.56",
+  "version": "6.0.57",
   "private": true,
-  "type": "module",
-  "dependencies": {
-    "google-auth-library": "^9.15.1"
-  }
+  "type": "module"
 }
