@@ -1,8 +1,8 @@
-import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import {OAuth2Client} from 'google-auth-library';
+import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto';
+import {promisify} from 'node:util';
 import {json,redis,user,fail} from './_shared.js';
-const TTL=30*24*60*60, COOKIE='lf_session', NONCE='lf_nonce';
-const oauth=new OAuth2Client();
+const TTL=30*24*60*60, COOKIE='lf_session';
+const derive=promisify(scrypt);const KDF={N:32768,r:8,p:3,maxmem:64*1024*1024};
 const err=(status,message)=>Object.assign(new Error(message),{status});
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const random=()=>randomBytes(32).toString('hex');
@@ -12,36 +12,32 @@ function sameOrigin(req){const origin=req.headers.origin;let good=false;try{good
 function stateKey(u){return 'luckyfarm:v6:state:'+u.id}
 function sessionKey(t){return 'luckyfarm:v6:session:'+hash(t)}
 async function session(req,required=true){const t=cookies(req)[COOKIE];const raw=t&&/^[a-f0-9]{64}$/.test(t)?await redis(['GET',sessionKey(t)]):null;if(!raw){if(required)throw err(401,'Phiên đăng nhập đã hết hạn');return null}return JSON.parse(raw)}
+function localCredentials(body,register){const username=typeof body.username==='string'?body.username.trim().toLowerCase():'';const password=body.password;if(!/^[a-z0-9_]{3,24}$/.test(username))throw err(400,'Tên đăng nhập từ 3–24 ký tự: a-z, 0-9, dấu gạch dưới');if(typeof password!=='string'||password.length<8||password.length>128||Buffer.byteLength(password,'utf8')>512)throw err(register?400:401,register?'Mật khẩu cần từ 8–128 ký tự':'Sai tên đăng nhập hoặc mật khẩu');return {username,password}}
+const LIMIT="local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n";
+async function throttle(key,limit,seconds){const n=await redis(['EVAL',LIMIT,'1','luckyfarm:v6:rate:'+hash(key),String(seconds)]);if(Number(n)>limit)throw err(429,'Quá nhiều yêu cầu. Vui lòng thử lại sau.')}
+function ipOf(req){return String(req.headers['x-vercel-forwarded-for']||req.headers['x-real-ip']||req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim().slice(0,100)}
+async function credentialsAccount(req,register){const {username,password}=localCredentials(req.body||{},register);const ip=ipOf(req);await throttle('ip:'+ip,30,900);await throttle((register?'register:':'login:')+username,register?5:10,900);if(register)await throttle('signup-ip:'+ip,8,3600);const key='luckyfarm:v6:credentials:'+username;const salt=register?randomBytes(16).toString('hex'):null;if(register){const digest=await derive(password,salt,64,KDF);const record={salt,digest:digest.toString('hex'),createdAt:Date.now()};const result=await redis(['SET',key,JSON.stringify(record),'NX']);if(result!=='OK')throw err(409,'Tên đăng nhập đã được sử dụng')}else{const raw=await redis(['GET',key]);const record=raw?JSON.parse(raw):null;const expected=record?Buffer.from(record.digest,'hex'):Buffer.alloc(64);const actual=await derive(password,record?.salt||'00000000000000000000000000000000',64,KDF);if(!record||expected.length!==64||!timingSafeEqual(actual,expected))throw err(401,'Sai tên đăng nhập hoặc mật khẩu')}return {uid:username,name:username}}
 function valid(s){return s&&typeof s==='object'&&!Array.isArray(s)&&Number.isSafeInteger(s.coins)&&s.coins>=0&&s.coins<1e12&&Number.isSafeInteger(s.xp)&&s.xp>=0&&s.xp<1e12&&Array.isArray(s.plots)&&s.plots.length>=9&&s.plots.length<=117&&s.plots.length%9===0&&s.plots.every(p=>p===null||(p&&Number.isInteger(p.type)&&p.type>=0&&p.type<10&&Number.isFinite(p.at)))&&Array.isArray(s.stock)&&s.stock.length>=5&&s.stock.length<=10&&s.stock.every(n=>Number.isSafeInteger(n)&&n>=0)&&JSON.stringify(s).length<=350000}
 const CAS="local raw=redis.call('GET',KEYS[1]); local rev=0; if raw then rev=cjson.decode(raw).rev end; if rev~=tonumber(ARGV[1]) then return -1 end; redis.call('SET',KEYS[1],ARGV[2]); return rev+1";
 export default async function handler(req,res){
 try{
 const action=req.query.action||'config', method=req.method;
 if(method!=='GET')sameOrigin(req);
-if(action==='config'&&method==='GET'){
-const nonce=random();res.setHeader('Set-Cookie',cookie(NONCE,nonce,600));
-return json(res,200,{googleClientId:process.env.GOOGLE_CLIENT_ID||null,piSandbox:process.env.PI_SANDBOX==='true',nonce,account:await session(req,false)});
-}
-if(action==='login'&&method==='POST'){
-const {provider,credential}=req.body||{};if(typeof credential!=='string'||credential.length>16000)throw err(400,'Thiếu thông tin xác thực');
-let uid,name;
-if(provider==='google'){
-const clientId=process.env.GOOGLE_CLIENT_ID;if(!clientId)throw err(503,'Google chưa được cấu hình');
-let p;try{p=(await oauth.verifyIdToken({idToken:credential,audience:clientId})).getPayload()}catch{throw err(401,'Google token không hợp lệ')}
-const nonce=cookies(req)[NONCE];if(!nonce||typeof p?.nonce!=='string'||nonce.length!==p.nonce.length||!timingSafeEqual(Buffer.from(nonce),Buffer.from(p.nonce)))throw err(401,'Phiên Google đã hết hạn. Tải lại trang.');
-if(!p.sub)throw err(401,'Google không trả về mã tài khoản');uid=p.sub;name=p.name||p.email||'Google';
-}else if(provider==='pi'){
-const verified=await user({headers:{authorization:'Bearer '+credential}});uid=verified.uid;name='@'+verified.username;
-}else throw err(400,'Nhà cung cấp không hợp lệ');
+if(action==='config'&&method==='GET'){return json(res,200,{passwordLogin:true,piSandbox:process.env.PI_SANDBOX==='true',account:await session(req,false)})}
+if((action==='login'||action==='register')&&method==='POST'){
+const {provider,credential}=req.body||{};let uid,name;
+if(provider==='password'){({uid,name}=await credentialsAccount(req,action==='register'))}
+else if(provider==='pi'&&action==='login'){if(typeof credential!=='string'||credential.length>16000)throw err(400,'Thiếu thông tin xác thực Pi');await throttle('pi-ip:'+ipOf(req),30,900);const verified=await user({headers:{authorization:'Bearer '+credential}});uid=verified.uid;name='@'+verified.username}
+else throw err(400,'Nhà cung cấp không hợp lệ');
 const account={id:hash(provider+':'+uid),provider,name:String(name).slice(0,120)};
 const token=random(),old=cookies(req)[COOKIE];if(old&&/^[a-f0-9]{64}$/.test(old))await redis(['DEL',sessionKey(old)]);
 await redis(['SET',sessionKey(token),JSON.stringify(account),'EX',String(TTL)]);
-res.setHeader('Set-Cookie',[cookie(COOKIE,token,TTL),cookie(NONCE,'',0)]);
+res.setHeader('Set-Cookie',cookie(COOKIE,token,TTL));
 return json(res,200,{account});
 }
 if(action==='logout'&&method==='POST'){const t=cookies(req)[COOKIE];if(t&&/^[a-f0-9]{64}$/.test(t))await redis(['DEL',sessionKey(t)]);res.setHeader('Set-Cookie',cookie(COOKIE,'',0));return json(res,200,{ok:true})}
-if(action==='state'&&method==='GET'){const u=await session(req),raw=await redis(['GET',stateKey(u)]);return json(res,200,raw?JSON.parse(raw):{rev:0,state:null})}
-if(action==='state'&&method==='PUT'){const u=await session(req),{state,rev}=req.body||{};if(!valid(state)||!Number.isSafeInteger(rev)||rev<0)throw err(400,'Dữ liệu nông trại không hợp lệ');const next=rev+1;const n=await redis(['EVAL',CAS,'1',stateKey(u),String(rev),JSON.stringify({rev:next,state})]);if(Number(n)!==next)throw err(409,'Tiến độ đã thay đổi trên thiết bị khác. Không ghi đè.');return json(res,200,{rev:next})}
+if(action==='state'&&method==='GET'){const u=await session(req),raw=await redis(['GET',stateKey(u)]);return json(res,200,{...(raw?JSON.parse(raw):{rev:0,state:null}),accountId:u.id})}
+if(action==='state'&&method==='PUT'){const u=await session(req),{state,rev,accountId}=req.body||{};if(accountId!==u.id)throw err(409,'Tài khoản đã thay đổi. Tải lại trang.');if(!valid(state)||!Number.isSafeInteger(rev)||rev<0)throw err(400,'Dữ liệu nông trại không hợp lệ');const next=rev+1;const n=await redis(['EVAL',CAS,'1',stateKey(u),String(rev),JSON.stringify({rev:next,state})]);if(Number(n)!==next)throw err(409,'Tiến độ đã thay đổi trên thiết bị khác. Không ghi đè.');return json(res,200,{rev:next})}
 return json(res,405,{error:'Không hỗ trợ yêu cầu'});
 }catch(e){fail(res,e)}
 }
