@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {reconcile,acknowledge} from '../sync-core.js';
+const s=coins=>({coins});const valid=x=>x&&Number.isFinite(x.coins);const j=(coins,rev,dirty=true)=>({state:s(coins),rev,dirty,flight:null,conflict:false});const cloud=(coins,rev,writeId)=>({state:s(coins),rev,writeId});
+test('offline pending at same revision is kept',()=>assert.deepEqual(reconcile(j(1500,3),cloud(1000,3),valid),j(1500,3)));
+test('different revision keeps local, flags conflict',()=>{const x=reconcile(j(1500,3),cloud(1200,4),valid);assert.equal(x.state.coins,1500);assert.equal(x.conflict,true);assert.equal(x.rev,3)});
+test('clean local accepts newer cloud',()=>assert.equal(reconcile(j(1000,3,false),cloud(1200,4),valid).state.coins,1200));
+test('unknown legacy base never overwrites divergent server',()=>assert.equal(reconcile(j(1500,null),cloud(1200,4),valid).conflict,true));
+test('acknowledged identical state clears dirty',()=>assert.equal(reconcile(j(1500,3),cloud(1500,4),valid).dirty,false));
+test('lost ack with further play preserves newer pending',()=>{const x={...j(1700,3),flight:{id:'write-a',rev:3,state:s(1500)}};const y=reconcile(x,cloud(1500,4,'write-a'),valid);assert.equal(y.state.coins,1700);assert.equal(y.rev,4);assert.equal(y.dirty,true);assert.equal(y.conflict,false)});
+test('lost ack then other device update remains conflict',()=>{const x={...j(1700,3),flight:{id:'write-a',rev:3,state:s(1500)}};assert.equal(reconcile(x,cloud(1600,5,'write-b'),valid).conflict,true)});
+test('ack cannot remove actions during request',()=>{const f={rev:3,state:s(1500)};assert.equal(acknowledge(j(1700,3),f,4).dirty,true);assert.equal(acknowledge(j(1500,3),f,4).dirty,false);assert.throws(()=>acknowledge(j(1500,3),f,5))});
+test('null server + local unknown is conservative',()=>assert.equal(reconcile(j(1500,null),{state:null,rev:0},valid).conflict,true));
