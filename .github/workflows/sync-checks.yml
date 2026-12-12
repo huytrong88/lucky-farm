@@ -1,0 +1,15 @@
+name: Sync protection checks
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/sync-core.test.js
+      - run: node --check api/account.js
+      - run: |
+          node --input-type=module -e "import fs from 'node:fs'; const h=fs.readFileSync('game-3d.html','utf8'); fs.writeFileSync('/tmp/lucky-game.mjs',h.split('<script type=\"module\">')[1].split('</script>')[0]);"
+          node --check /tmp/lucky-game.mjs
