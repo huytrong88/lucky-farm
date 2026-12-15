@@ -1,0 +1,32 @@
+name: Apply one-time recipient verification patch
+on:
+  push:
+    branches: [release-v6.0.64-gift-buttons]
+    paths: ['.github/workflows/patch-gift-verify-064.yml']
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools
+      - name: Apply and test patch
+        run: |
+          cat > /tmp/patch-gift-verify.mjs <<'PATCH'
+          import fs from 'node:fs';
+          let html=fs.readFileSync('game-3d.html','utf8');for(const [a,b] of [["const send=document.createElement('button');send.type='submit';send.textContent='Tặng xu';form.append(quick,send,message);","const send=document.createElement('button');send.type='submit';send.textContent='Tặng xu';send.disabled=true;let verified=null,checking=false;const verify=document.createElement('button');verify.type='button';verify.textContent='Xác minh';const status=document.createElement('small');status.setAttribute('aria-live','polite');recipient.parentNode.after(verify,status);function invalidate(){verified=null;send.disabled=true;status.textContent='Cần xác minh người nhận';status.style.color=''}recipient.oninput=invalidate;verify.onclick=async()=>{if(checking||giftBusy)return;invalidate();const target=giftTarget(recipient.value);if(!target){status.textContent='Tên tài khoản không hợp lệ';status.style.color='#b42318';return}checking=true;verify.disabled=true;try{const result=await accountRequest('gift-lookup','POST',{recipient:target.name,accountId:account.id});if(giftTarget(recipient.value)?.name!==target.name)return;if(result.name!==target.name||!result.recipientId)throw Error('Phản hồi xác minh không hợp lệ');verified=result;status.textContent='✓ '+result.name+' · Lv.'+result.level;status.style.color='#28733b';send.disabled=false}catch(err){status.textContent=err.message;status.style.color='#b42318'}finally{checking=false;verify.disabled=false}};form.append(quick,send,message);"],["if(pending){recipient.value=pending.recipient;","if(pending){send.disabled=false;verify.hidden=true;recipient.value=pending.recipient;"],["if(!target||!validGiftAmount(n))throw Error('Tên tài khoản hoặc số xu không hợp lệ');","if(!target||!validGiftAmount(n))throw Error('Tên tài khoản hoặc số xu không hợp lệ');if(!verified||verified.name!==target.name)throw Error('Hãy xác minh người nhận');const verifiedId=verified.recipientId;"],["' xu cho '+target.name+'?'","' xu cho '+target.name+' · Lv.'+verified.level+'?'"],["tx={recipient:target.name,amount:n,id:","if(verified?.recipientId!==verifiedId||giftTarget(recipient.value)?.name!==target.name)throw Error('Người nhận đã thay đổi');tx={recipient:target.name,recipientId:verifiedId,amount:n,id:"],["recipient.value=amount.value='';send.textContent='Tặng xu'","recipient.value=amount.value='';verify.hidden=false;invalidate();send.textContent='Tặng xu'"],["quick.hidden=false;send.textContent='Tặng xu'}else","quick.hidden=false;verify.hidden=false;invalidate();send.textContent='Tặng xu'}else"],["giftBusy=false;send.disabled=false","giftBusy=false;send.disabled=!localGet(giftPendingKey())&&!verified"]]){if(html.split(a).length!==2)throw Error('Anchor mismatch: '+a);html=html.replace(a,b)}fs.writeFileSync('game-3d.html',html);
+          const p='tests/gift-transfer.test.js';let t=fs.readFileSync(p,'utf8');t=t.replace('netKey,indexGiftAccount','netKey,indexGiftAccount,lookupGiftRecipient');t=t.replace('amount,net,recipient,rev:1,accountId:a.id','amount,net,recipient,recipientId:recipient.startsWith("@")?hash("pi:unique"):hash("password:"+recipient),rev:1,accountId:a.id');t=t.replace('const first=await sendGift','const found=await lookupGiftRecipient(redis,a,{recipient:"bob",accountId:a.id});assert.equal(found.recipientId,b.id);assert.equal(found.level,1);await assert.rejects(lookupGiftRecipient(redis,a,{recipient:"missing",accountId:a.id}),{status:404});await assert.rejects(sendGift(redis,a,{...tx(99),recipientId:a.id}),{status:409});const first=await sendGift');fs.writeFileSync(p,t);
+          fs.writeFileSync('/tmp/lucky-game.mjs',html.split('<script type="module">')[1].split('</script>')[0]);
+          PATCH
+          node /tmp/patch-gift-verify.mjs
+          node --check /tmp/lucky-game.mjs
+          node --check api/account.js
+          node --test tests/*.test.js
+      - name: Commit tested files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add game-3d.html tests/gift-transfer.test.js
+          git commit -m "Verify recipient before sending coins"
+          git push origin HEAD:refs/heads/release-v6.0.64-gift-buttons
