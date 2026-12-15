@@ -1,7 +1,7 @@
 import {randomBytes,createHash,timingSafeEqual,scrypt} from 'node:crypto';
 import {promisify} from 'node:util';
 import {json,redis,user,fail} from './_shared.js';
-import {netKey,STATE_CAS,readGiftState,sendGift,indexGiftAccount} from './gifts-core.js';
+import {netKey,STATE_CAS,readGiftState,sendGift,indexGiftAccount,lookupGiftRecipient} from './gifts-core.js';
 import {validGiftNet} from '../gift-rules.js';
 const TTL=30*24*60*60, COOKIE='lf_session';
 const derive=promisify(scrypt);const KDF={N:32768,r:8,p:3,maxmem:64*1024*1024};
@@ -39,6 +39,7 @@ return json(res,200,{account});
 }
 if(action==='logout'&&method==='POST'){const t=cookies(req)[COOKIE];if(t&&/^[a-f0-9]{64}$/.test(t))await redis(['DEL',sessionKey(t)]);res.setHeader('Set-Cookie',cookie(COOKIE,'',0));return json(res,200,{ok:true})}
 if(action==='state'&&method==='GET'){const u=await session(req);return json(res,200,await readGiftState(redis,u.id))}
+if(action==='gift-lookup'&&method==='POST'){const u=await session(req);await throttle('gift-lookup:'+u.id,30,60);return json(res,200,await lookupGiftRecipient(redis,u,req.body))}
 if(action==='gift'&&method==='POST'){const u=await session(req);await throttle('gift:'+u.id,40,60);return json(res,200,await sendGift(redis,u,req.body))}
 if(action==='state'&&method==='PUT'){const u=await session(req),{state,rev,accountId,writeId}=req.body||{};if(accountId!==u.id)throw err(409,'Tài khoản đã thay đổi. Tải lại trang.');if(!valid(state)||!Number.isSafeInteger(rev)||rev<0)throw err(400,'Dữ liệu nông trại không hợp lệ');if(writeId!==undefined&&(typeof writeId!=='string'||!/^[a-zA-Z0-9-]{16,100}$/.test(writeId)))throw err(400,'Mã lưu không hợp lệ');const next=rev+1,writeHash=hash(JSON.stringify({rev,state}));const n=await redis(['EVAL',STATE_CAS,'2',stateKey(u),netKey(u.id),String(rev),JSON.stringify({rev:next,state,writeId:writeId||null,writeHash}),writeId||'',writeHash]);if(Number(n)!==next)throw err(409,'Tiến độ đã thay đổi trên thiết bị khác. Không ghi đè.');return json(res,200,{rev:next,writeId:writeId||null})}
 return json(res,405,{error:'Không hỗ trợ yêu cầu'});
