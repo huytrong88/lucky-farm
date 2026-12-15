@@ -1,4 +1,4 @@
-import {withGiftNet,giftOnlyChange} from './gift-rules.js';
+import {withGiftNet} from './gift-rules.js';
 export const sameState=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export const validRev=n=>Number.isSafeInteger(n)&&n>=0;
 export function reconcile(j,cloud,valid){
@@ -7,9 +7,12 @@ export function reconcile(j,cloud,valid){
   if(j.flight&&(cloud.writeId===j.flight.id||sameState(cloud.state,j.flight.state)&&cloud.rev===j.flight.rev+1)){
     j={...j,rev:j.flight.rev+1,flight:null,dirty:!sameState(j.state,cloud.state),conflict:false};
   }
-  if(cloud.state&&Number.isSafeInteger(cloud.giftNet)&&j.rev===cloud.rev&&!j.conflict&&!j.flight&&j.state){
-    const adjusted=withGiftNet(j.state,cloud.giftNet);
-    j={...j,state:adjusted};
+  if(cloud.state&&Number.isSafeInteger(cloud.giftNet)&&j.rev===cloud.rev&&!j.conflict&&j.state){
+    // A flight with the same revision was not committed. Rebuild it if the ledger changed.
+    if((j.state.giftNet??0)!==cloud.giftNet){
+      try{j={...j,state:withGiftNet(j.state,cloud.giftNet),flight:null};}
+      catch{return {...j,dirty:true,conflict:true};}
+    }
   }
   if(sameState(j.state,cloud.state))return {...j,rev:cloud.rev,dirty:false,flight:null,conflict:false};
   if(j.dirty||j.conflict||j.flight){
