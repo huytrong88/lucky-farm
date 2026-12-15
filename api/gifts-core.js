@@ -13,6 +13,7 @@ export const GIFT_LUA=`
 local raw=redis.call('GET',KEYS[5])
 if raw then local r=cjson.decode(raw); if r.target==ARGV[1] and r.amount==tonumber(ARGV[2]) then return raw else return 'duplicate' end end
 if KEYS[1]==KEYS[2] then return 'self' end
+if ARGV[7]=='pi' and (redis.call('GET',KEYS[7])~=ARGV[8] or redis.call('GET',KEYS[8])~=ARGV[1]) then return 'recipient_changed' end
 local sr=redis.call('GET',KEYS[1]); local rr=redis.call('GET',KEYS[2])
 if not sr or not rr then return 'missing' end
 local s=cjson.decode(sr); local r=cjson.decode(rr)
@@ -40,20 +41,43 @@ if (incoming.state.giftNet or 0)~=net then return -3 end
 redis.call('SET',KEYS[1],ARGV[2]); return rev+1
 `;
 export async function readGiftState(redis,id){const [raw,n]=await redis(['MGET',stateKey(id),netKey(id)]);const net=Number(n??0);if(!validGiftNet(net))throw error(500,'Số dư giao dịch không hợp lệ');const record=raw?JSON.parse(raw):{rev:0,state:null};return {...record,state:withGiftNet(record.state,net),giftNet:net,accountId:id}}
+async function resolveRecipient(redis,u,target){
+  let to;
+  if(target.provider==='password')to=hash('password:'+target.name);
+  else {to=await redis(['GET',nameKey(target.name)]);if(!to||await redis(['GET',reverseKey(to)])!==target.name)throw error(404,'Không tìm thấy tài khoản Pi đã đăng ký nhận xu')}
+  if(to===u.id)throw error(400,'Không thể tự tặng xu');
+  return to;
+}
+export function giftLevel(state){
+  let xp=state.xp,l=1;
+  if(!Number.isSafeInteger(xp)||xp<0||xp>=1e12)throw error(409,'Dữ liệu cấp độ không hợp lệ');
+  if(!state.balanceV2)return 1+Math.floor(xp/100);
+  for(const need of [100,150,220,320,450,600,800,1050,1350,1700]){if(xp<need)return l;xp-=need;l++}
+  let lo=0,hi=100000;
+  while(lo<hi){const m=Math.floor((lo+hi+1)/2);if(2100*m+200*m*(m-1)<=xp)lo=m;else hi=m-1}
+  return l+lo;
+}
+export async function lookupGiftRecipient(redis,u,body){
+  const target=giftTarget(body?.recipient);
+  if(body?.accountId!==u.id)throw error(409,'Tài khoản đã thay đổi');
+  if(!target)throw error(400,'Tên tài khoản không hợp lệ');
+  const to=await resolveRecipient(redis,u,target);
+  const raw=await redis(['GET',stateKey(to)]),state=raw?JSON.parse(raw).state:null;
+  if(!state)throw error(404,'Không tìm thấy tài khoản đã đồng bộ nông trại');
+  return {name:target.name,level:giftLevel(state),recipientId:to};
+}
 export async function sendGift(redis,u,body,now=Date.now()){
-  const {recipient,amount,id,rev,net,accountId}=body||{};
+  const {recipient,amount,id,rev,net,accountId,recipientId}=body||{};
   const target=giftTarget(recipient);
   if(accountId!==u.id)throw error(409,'Tài khoản đã thay đổi');
   if(!target||!validGiftAmount(amount)||!giftIdValid(id)||!Number.isSafeInteger(rev)||rev<0||!validGiftNet(net))throw error(400,'Thông tin tặng xu không hợp lệ (1–1000 xu)');
   const key=receiptKey(u.id,id),old=await redis(['GET',key]);
   if(old){const receipt=JSON.parse(old);if(receipt.target!==target.name||receipt.amount!==amount)throw error(409,'Mã giao dịch đã được sử dụng');return receipt}
-  let to;
-  if(target.provider==='password')to=hash('password:'+target.name);
-  else {to=await redis(['GET',nameKey(target.name)]);if(!to||await redis(['GET',reverseKey(to)])!==target.name)throw error(404,'Tài khoản Pi cần đăng nhập lại để nhận xu')}
-  if(to===u.id)throw error(400,'Không thể tự tặng xu');
+  const to=await resolveRecipient(redis,u,target);
+  if(recipientId!==to)throw error(409,'Cần xác minh lại người nhận trước khi tặng xu');
   const day=Math.floor((now+25200000)/86400000),daily=prefix+'gift-day:'+u.id+':'+day;
-  const result=await redis(['EVAL',GIFT_LUA,'6',stateKey(u.id),stateKey(to),netKey(u.id),netKey(to),key,daily,target.name,String(amount),String(rev),String(net),id,String(DAILY_GIFT)]);
-  const messages={duplicate:[409,'Mã giao dịch đã được sử dụng'],self:[400,'Không thể tự tặng xu'],missing:[404,'Người nhận chưa có nông trại đã đồng bộ'],stale:[409,'Số dư đã thay đổi. Đồng bộ lại trước khi tặng'],funds:[400,'Không đủ xu hoặc số dư người nhận vượt giới hạn'],daily:[400,'Đã vượt giới hạn 5000 xu/ngày'],limit:[400,'Vượt giới hạn số dư'],invalid:[400,'Số xu không hợp lệ']};
+  const result=await redis(['EVAL',GIFT_LUA,'8',stateKey(u.id),stateKey(to),netKey(u.id),netKey(to),key,daily,nameKey(target.name),reverseKey(to),target.name,String(amount),String(rev),String(net),id,String(DAILY_GIFT),target.provider,to]);
+  const messages={recipient_changed:[409,'Tên người nhận đã thay đổi. Hãy xác minh lại'],duplicate:[409,'Mã giao dịch đã được sử dụng'],self:[400,'Không thể tự tặng xu'],missing:[404,'Người nhận chưa có nông trại đã đồng bộ'],stale:[409,'Số dư đã thay đổi. Đồng bộ lại trước khi tặng'],funds:[400,'Không đủ xu hoặc số dư người nhận vượt giới hạn'],daily:[400,'Đã vượt giới hạn 5000 xu/ngày'],limit:[400,'Vượt giới hạn số dư'],invalid:[400,'Số xu không hợp lệ']};
   if(messages[result])throw error(...messages[result]);
   return JSON.parse(result);
 }
