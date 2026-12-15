@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {sendGift,readGiftState,STATE_CAS,netKey,indexGiftAccount} from '../api/gifts-core.js';
+import {sendGift,readGiftState,STATE_CAS,netKey,indexGiftAccount,lookupGiftRecipient} from '../api/gifts-core.js';
 import {withGiftNet,giftTarget,validGiftAmount} from '../gift-rules.js';
 import {reconcile} from '../sync-core.js';
 const hash=v=>createHash('sha256').update(v).digest('hex');
@@ -25,9 +25,9 @@ test('Redis atomic transfers, receipts and save races',async t=>{
   let ready=false;for(let i=0;i<50;i++){if(spawnError)throw spawnError;try{if(await redis(['PING'])==='PONG'){ready=true;break}}catch{}await delay(50)}
   assert.ok(ready,'isolated Redis available');
   const reset=async()=>{await redis(['FLUSHDB']);await redis(['MSET',sk(a.id),JSON.stringify(snap(6000)),sk(b.id),JSON.stringify(snap(100))])};
-  const tx=(n,amount=100,net=0,recipient='bob')=>({id:'gift-test-id-'+String(n).padStart(6,'0'),amount,net,recipient,rev:1,accountId:a.id});
+  const tx=(n,amount=100,net=0,recipient='bob')=>({id:'gift-test-id-'+String(n).padStart(6,'0'),amount,net,recipient,recipientId:recipient.startsWith("@")?hash("pi:unique"):hash("password:"+recipient),rev:1,accountId:a.id});
   await reset();
-  const first=await sendGift(redis,a,tx(1));assert.equal(first.amount,100);
+  const found=await lookupGiftRecipient(redis,a,{recipient:"bob",accountId:a.id});assert.equal(found.recipientId,b.id);assert.equal(found.level,1);await assert.rejects(lookupGiftRecipient(redis,a,{recipient:"missing",accountId:a.id}),{status:404});await assert.rejects(sendGift(redis,a,{...tx(99),recipientId:a.id}),{status:409});const first=await sendGift(redis,a,tx(1));assert.equal(first.amount,100);
   assert.equal((await readGiftState(redis,a.id)).state.coins,5900);assert.equal((await readGiftState(redis,b.id)).state.coins,200);
   assert.deepEqual(await sendGift(redis,a,tx(1)),first);assert.equal((await readGiftState(redis,b.id)).state.coins,200);
   await assert.rejects(sendGift(redis,a,tx(1,101)),{status:409});
