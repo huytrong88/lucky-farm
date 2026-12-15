@@ -6,3 +6,4 @@ export function formatRemaining(ms){
   const pad=n=>String(n).padStart(2,'0');
   return (h?pad(h)+':':'')+pad(m)+':'+pad(s);
 }
+export function formatProgressLabel(name,fraction){const pct=Math.floor(Math.max(0,Math.min(100,Number.isFinite(fraction)?fraction*100:0)));return name+' - '+pct+'%'}
