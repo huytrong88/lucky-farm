@@ -1,0 +1,2 @@
+# V6.0.60: item rotation
+Long-press a placed static item and choose Xoay 90°. Repeat to cycle orientations. Rotation preserves visual center where possible, snaps when grid enabled, checks owned land and obstacle overlap, and rolls back on invalid placement. Roads remain automatically connected; moving livestock and legacy separate pond surfaces are excluded. Plots rotate soil and crop model together. Rotation is saved via existing local/cloud journal. No reset or backend changes. Real-browser testing remains necessary.
