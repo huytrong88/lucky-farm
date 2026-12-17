@@ -13,7 +13,7 @@ export function cropCareError(p,progress,tool,quantity,now){
 export function animalCareError(p,kind,tool,quantity,now,ready){
   if(!p||p.stored||kind<0||kind>4)return 'Vật nuôi không có trên nông trại';
   if(tool===3){
-    if(kind===0&&p.male)return p.age<12*3600000?'Gà chưa trưởng thành':'Gà trống: thu hồi về kho để bán';
+    if(kind===0&&p.male)return !isChickenAdult(p)?'Gà chưa trưởng thành':'Gà trống: thu hồi về kho để bán';
     return ready?null:'Chưa đến lúc thu hoạch';
   }
   if(tool===0){
@@ -41,4 +41,45 @@ export function estimateCropMs(p,duration,now){
   if(p.growth>=duration)return 0;
   const rate=(now>=p.dryAt?.5:1)*(p.fed?1.5:1)*(p.pest?.25:1);
   return Math.max(0,(duration-p.growth)/rate);
+}
+
+// V6.0.65: a single source of truth for active work and livestock timers.
+// Existing saves keep elapsed milliseconds; no data migration is necessary.
+export const HOUR_MS=3600000;
+export const FARM_WORK_MS=1000;
+export const CHICK_GROWTH_MS=2*HOUR_MS;
+export const FARM_PRODUCT_HOURS=Object.freeze([2,2,12,2,2]); // hen, cow, sheep, duck, hive
+export const isChickenAdult=p=>(p?.age||0)>=CHICK_GROWTH_MS;
+export const chickenModel=p=>isChickenAdult(p)?(p.male?'farm-rooster':'farm-hen'):
+  'farm-chick'+Math.min(2,Math.max(0,Math.floor((p?.age||0)*3/CHICK_GROWTH_MS)));
+export const animalProductDurationMs=k=>FARM_PRODUCT_HOURS[k]*HOUR_MS;
+
+export function advanceAnimalProgress(p,k,now){
+  if(!p||p.stored||!Number.isInteger(k)||k<0||k>=FARM_PRODUCT_HOURS.length)return;
+  const start=p.last||now;
+  const end=k===4?now:Math.min(now,p.food||0,k===3?now:p.water||0);
+  let dt=Math.max(0,end-start);
+  p.last=now;
+  if(k===0&&!isChickenAdult(p)){
+    const age=p.age||0;
+    const grown=Math.min(dt,CHICK_GROWTH_MS-age);
+    p.age=age+grown;
+    dt-=grown;
+  }
+  if(k===0&&p.male)return;
+  // An already-ready old save may contain more than the new two-hour target.
+  // Preserve that elapsed value until the existing harvest action consumes it.
+  const before=p.progress||0;
+  p.progress=Math.max(before,Math.min(animalProductDurationMs(k),before+dt));
+}
+export function animalProductionReady(p,k){
+  if(!p||p.stored||!Number.isInteger(k)||k<0||k>=FARM_PRODUCT_HOURS.length)return false;
+  if(k===0&&(!isChickenAdult(p)||p.male))return false;
+  return (p.progress||0)>=animalProductDurationMs(k);
+}
+export function animalProgressInfo(p,k){
+  const chick=k===0&&!isChickenAdult(p);
+  const duration=chick?CHICK_GROWTH_MS:animalProductDurationMs(k);
+  const elapsed=chick?(p.age||0):k===0&&p.male?duration:(p.progress||0);
+  return {chick,fraction:Math.max(0,Math.min(1,elapsed/duration)),remaining:Math.max(0,duration-elapsed)};
 }
