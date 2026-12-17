@@ -8,7 +8,7 @@ test('XP progress lives beside login and status, no duplicate bar in wallet row'
  assert.match(html,/<div id="accountRow"><button id="accountButton"[^>]*>.*?<\/button><span id="accountSync"[^>]*>.*?<\/span><div id="accountProgress" class="levelProgress"><\/div><\/div><div id="wallet"><\/div>/u);
  assert.equal((html.match(/id="accountProgress"/g)||[]).length,1);
  assert.match(html,/#accountRow\{display:flex;align-items:center;gap:6px;width:100%\}/);
- assert.match(html,/#accountRow \.levelProgress\{position:relative;flex:1 0 112px;min-width:112px/);
+ assert.match(html,/#accountRow \.levelProgress\{position:relative;flex:0 0 135px;width:135px;min-width:135px;margin-left:auto;height:26px/);
 });
 test('wallet refresh updates the same account XP progress, leaves currency action intact',()=>{
  const element=()=>({children:[],style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children}});
