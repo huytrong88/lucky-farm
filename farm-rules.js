@@ -48,7 +48,7 @@ export function estimateCropMs(p,duration,now){
 export const HOUR_MS=3600000;
 export const FARM_WORK_MS=1000;
 export const CHICK_GROWTH_MS=2*HOUR_MS;
-export const FARM_PRODUCT_HOURS=Object.freeze([2,2,12,2,2]); // hen, cow, sheep, duck, hive
+export const FARM_PRODUCT_HOURS=Object.freeze([2,2,2,2,2]); // hen, cow, sheep, duck, hive
 export const isChickenAdult=p=>(p?.age||0)>=CHICK_GROWTH_MS;
 export const chickenModel=p=>isChickenAdult(p)?(p.male?'farm-rooster':'farm-hen'):
   'farm-chick'+Math.min(2,Math.max(0,Math.floor((p?.age||0)*3/CHICK_GROWTH_MS)));
