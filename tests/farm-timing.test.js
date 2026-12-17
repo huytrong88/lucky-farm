@@ -10,12 +10,11 @@ import {
 const base=10*H;
 const animal=(overrides={})=>({last:base,food:base+24*H,water:base+24*H,age:0,progress:0,male:false,stored:false,...overrides});
 
-test('new production periods, with sheep unchanged',()=>{
+test('all five production periods are two hours',()=>{
   assert.equal(FARM_WORK_MS,1000);
   assert.equal(CHICK_GROWTH_MS,2*H);
-  assert.deepEqual(FARM_PRODUCT_HOURS,[2,2,12,2,2]);
-  for(const k of [0,1,3,4])assert.equal(animalProductDurationMs(k),2*H);
-  assert.equal(animalProductDurationMs(2),12*H);
+  assert.deepEqual(FARM_PRODUCT_HOURS,[2,2,2,2,2]);
+  for(const k of [0,1,2,3,4])assert.equal(animalProductDurationMs(k),2*H);
 });
 test('chicken model matures at 2h; all three juvenile stages remain reachable',()=>{
   const p=animal();
@@ -50,7 +49,7 @@ test('offline elapsed time crosses the maturity threshold without double countin
   assert.equal(p.progress,H);assert.equal(animalProductionReady(p,0),false);
   advanceAnimalProgress(p,0,base+3*H);assert.equal(animalProductionReady(p,0),true);
 });
-test('milk, duck eggs and honey ready exactly after 2h; sheep remains 12h',()=>{
+test('milk, wool, duck eggs and honey ready exactly after 2h',()=>{
   for(const k of [1,2,3,4]){
     const p=animal(),duration=animalProductDurationMs(k);
     advanceAnimalProgress(p,k,base+duration-1);assert.equal(animalProductionReady(p,k),false);
@@ -83,6 +82,7 @@ test('old saves preserve age, completed products, food and water and display rea
   const oldChick=animal({age:5*H});assert.equal(chickenModel(oldChick),'farm-hen');
   assert.equal(oldChick.progress,0);
   const oldMilk=animal({progress:4*H});advanceAnimalProgress(oldMilk,1,base);assert.equal(oldMilk.progress,4*H);assert.equal(animalProductionReady(oldMilk,1),true);
+  const oldWool=animal({progress:5*H});advanceAnimalProgress(oldWool,2,base);assert.equal(oldWool.progress,5*H);assert.equal(animalProductionReady(oldWool,2),true);
 });
 test('real game updateWork uses one second for each action after arrival and commits once',()=>{
   const html=fs.readFileSync(new URL('../game-3d.html',import.meta.url),'utf8');
