@@ -35,10 +35,21 @@ test('Redis atomic transfers, receipts and save races',async t=>{
   await assert.rejects(sendGift(redis,a,tx(2,100,-100,'alice')),{status:400});
   await assert.rejects(sendGift(redis,a,tx(2,100,-100,'missing')),{status:404});
   const stale={rev:2,state:state(5999),writeId:'save-1',writeHash:'h1'};
-  const cas=(id,rev,s)=>redis(['EVAL',STATE_CAS,'2',sk(id),netKey(id),String(rev),JSON.stringify(s),s.writeId,s.writeHash]);
+  const cas=(id,rev,s,schema='')=>redis(['EVAL',STATE_CAS,'2',sk(id),netKey(id),String(rev),JSON.stringify(s),s.writeId,s.writeHash,schema]);
   assert.equal(await cas(a.id,1,stale),-3);
   const adjusted={...stale,state:withGiftNet(stale.state,-100)};assert.equal(await cas(a.id,1,adjusted),2);assert.equal(await cas(a.id,1,adjusted),2);
   assert.equal((await readGiftState(redis,a.id)).state.coins,5899);
+  // A legacy client cannot overwrite a variable-sized farm even with a current revision.
+  const partial={rev:3,state:{...adjusted.state,plots:Array(10).fill(null),plotSlotsV2:true},writeId:'plot-save-1',writeHash:'ph1'};
+  assert.equal(await cas(a.id,2,partial,'2'),3);
+  const legacy={rev:4,state:adjusted.state,writeId:'legacy-save-1',writeHash:'lh1'};
+  assert.equal(await cas(a.id,3,legacy),-4);
+  assert.deepEqual((await readGiftState(redis,a.id)).state,partial.state);
+  const full={rev:4,state:{...partial.state,plots:Array(18).fill(null)},writeId:'plot-save-2',writeHash:'ph2'};
+  assert.equal(await cas(a.id,3,full,'2'),4);
+  assert.equal(await cas(a.id,4,{...legacy,rev:5}),-4);
+  assert.equal((await readGiftState(redis,a.id)).state.plots.length,18);
+
   await reset();
   await redis(['SET',sk(a.id),JSON.stringify(snap(50))]);await assert.rejects(sendGift(redis,a,tx(1)),{status:400});assert.equal((await readGiftState(redis,b.id)).state.coins,100);
   await reset();for(let i=0;i<5;i++)await sendGift(redis,a,tx(i+1,1000,-i*1000));await assert.rejects(sendGift(redis,a,tx(6,1,-5000)),{status:400});

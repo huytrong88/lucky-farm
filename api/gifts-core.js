@@ -33,7 +33,7 @@ return result
 `;
 export const STATE_CAS=`
 local raw=redis.call('GET',KEYS[1]); local rev=0
-if raw then local old=cjson.decode(raw); rev=old.rev; if ARGV[3]~='' and old.writeId==ARGV[3] then if old.writeHash==ARGV[4] then return rev else return -2 end end end
+if raw then local old=cjson.decode(raw); rev=old.rev; if type(old.state)=='table' and (old.state.plotSlotsV2==true or (type(old.state.plots)=='table' and #old.state.plots%9~=0)) and ARGV[5]~='2' then return -4 end; if ARGV[3]~='' and old.writeId==ARGV[3] then if old.writeHash==ARGV[4] then return rev else return -2 end end end
 if rev~=tonumber(ARGV[1]) then return -1 end
 local net=tonumber(redis.call('GET',KEYS[2]) or '0')
 local incoming=cjson.decode(ARGV[2])
