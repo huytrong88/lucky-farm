@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {ACHIEVEMENTS,ACHIEVEMENT_TRACKS,achievementProgress,claimAchievement,periodDefinitions,periodProgress,periodClaimStatus,claimPeriod,ensurePeriod,periodId} from '../quest-rules.js';
+import {ACHIEVEMENTS,ACHIEVEMENT_TRACKS,achievementProgress,claimAchievement,visiblePeriodDefinitions,periodProgress,claimPeriod,ensurePeriod,periodId} from '../quest-rules.js';
 const html=fs.readFileSync(new URL('../game-3d.html',import.meta.url),'utf8');
 const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b));
 test('feed inventory uses the same quantity/detail/use action as supplies and does not consume before feeding',()=>{
@@ -28,11 +28,19 @@ test('achievement overview groups all old milestones and retains required level 
 test('existing legacy-ready rewards never appear; mission screen shows only the compact plan',()=>{
  const now=Date.UTC(2026,11,18,1),g={stats:{plant:150,harvest:100,sell:10000,product:40,order:30,fruit:20},periods:{day:{id:periodId('day',now),base:{},claimed:[0],missionV2:{level:20,legacyReady:[1,'harvest-2']}}},coins:10,xp:20};
  const p=ensurePeriod(g,'day',now,20);let rows,title,saves=0;
- const ctx=vm.createContext({game:g,level:()=>20,periodQuest:()=>p,periodDefinitions,periodProgress,periodClaimStatus,claimPeriod,Date:{now:()=>now},showMenu:(t,r)=>{title=t;rows=r},questMenu(){},storageFailed:false,save:()=>saves++,notice(){}});
+ const ctx=vm.createContext({game:g,level:()=>20,periodQuest:()=>p,visiblePeriodDefinitions,periodProgress,claimPeriod,Date:{now:()=>now},showMenu:(t,r)=>{title=t;rows=r},questMenu(){},storageFailed:false,save:()=>saves++,notice(){}});
  vm.runInContext(section('function periodMenu(kind){','function orderMenu(){')+"periodMenu('day')",ctx);
- assert.equal(rows.length,5);assert.equal(rows.filter(r=>r.card).length,4);
- assert.ok(!rows.some(r=>/kỳ cũ/i.test(r.label)));assert.equal(rows.find(r=>r.name==='Gieo trồng đúng vụ').label,'Đã nhận thưởng kỳ này');
+ assert.equal(rows.length,4);assert.equal(rows.filter(r=>r.card).length,3);
+ assert.ok(!rows.some(r=>/kỳ cũ/i.test(r.label)));assert.equal(rows.find(r=>r.name==='Gieo trồng đúng vụ'),undefined);
  const harvest=rows.find(r=>r.name==='Thu hoạch mùa vụ');assert.equal(harvest.label,'Nhận thưởng');harvest.run();assert.equal(saves,1);assert.ok(g.coins>10);
  assert.equal(rows.find(r=>r.name==='Thu hoạch mùa vụ').label,'Đã nhận thưởng kỳ này');
  assert.doesNotMatch(html,/legacyPeriodMenu|Thưởng kỳ cũ chưa nhận/);
+});
+
+test('when all current-period categories were paid in the old system, no old reward cards are shown',()=>{
+ const now=Date.UTC(2026,11,18,1),g={stats:{plant:150,harvest:100,order:30,product:30,fruit:20},periods:{day:{id:periodId('day',now),base:{},claimed:[0,1,'orders','products','fruit']}},coins:10,xp:20};
+ const p=ensurePeriod(g,'day',now,20),before=structuredClone(g);let rows,empty;
+ const ctx=vm.createContext({game:g,level:()=>20,periodQuest:()=>p,visiblePeriodDefinitions,periodProgress,claimPeriod,Date:{now:()=>now},showMenu:(t,r)=>rows=r,questMenu(){},menu:{querySelector:()=>({append:e=>empty=e})},document:{createElement:()=>({})}});
+ vm.runInContext(section('function periodMenu(kind){','function orderMenu(){')+"periodMenu('day')",ctx);
+ assert.equal(rows.length,1);assert.equal(rows[0].label,'‹ Quay lại');assert.match(empty.textContent,/kỳ tiếp theo/);assert.deepEqual(g,before);
 });

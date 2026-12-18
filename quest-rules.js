@@ -55,6 +55,11 @@ export const periodProgress=(state,p,d)=>Math.max(0,(state.stats[d.key]||0)-(p.b
 export function periodClaimStatus(p,d){
  return p.claimed.includes(d.id)||p.claimed.some(id=>OLD_KEYS.get(id)===d.key)?'claimed':'open';
 }
+// Only current-plan tasks appear. Old paid categories remain blocked internally
+// until the next normal reset; current-plan claims are still shown as completed.
+export function visiblePeriodDefinitions(kind,level,p){
+ return periodDefinitions(kind,level,p).filter(d=>p.claimed.includes(d.id)||periodClaimStatus(p,d)==='open');
+}
 export function claimPeriod(state,kind,id,level,now,expectedPeriod){
  const p=ensurePeriod(state,kind,now,level);
  if(p.id!==expectedPeriod)return false;
