@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {farmDayAt,periodId,ensurePeriod,recordStat,periodDefinitions,visiblePeriodDefinitions,periodProgress,periodClaimStatus,claimPeriod,ACHIEVEMENTS,ACHIEVEMENT_TRACKS,achievementProgress,claimAchievement,dailyOrders,doneOrders,canDeliver,deliverOrder} from '../quest-rules.js';
+import {farmDayAt,periodId,ensurePeriod,recordStat,periodDefinitions,periodProgress,periodClaimStatus,claimPeriod,ACHIEVEMENTS,ACHIEVEMENT_TRACKS,achievementProgress,claimAchievement,dailyOrders,doneOrders,canDeliver,deliverOrder} from '../quest-rules.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createHash} from 'node:crypto';
@@ -116,9 +116,9 @@ test('weekly carryover cannot stack a new reward on an old paid category and exp
  assert.equal(periodClaimStatus(q,d),'open');assert.equal(claimPeriod(g,'week','products',20,later,p.id),false);
 });
 
-test('legacy paid tasks hidden from active list, current claims shown, next period restores normal list',()=>{
+test('current plan stays full despite paid old tasks, which cannot be claimed again',()=>{
  const g=state(),p={id:periodId('day',now),base:{},claimed:[0,'harvest-2','sell-3','v2:order']};g.periods={day:p};ensurePeriod(g,'day',now,5);
- const before=structuredClone(g),visible=visiblePeriodDefinitions('day',5,p);assert.equal(visible.length,2);assert.ok(visible.some(d=>d.id==='v2:order'));assert.ok(!visible.some(d=>d.key==='plant'||d.key==='harvest'));
- assert.deepEqual(g,before);assert.equal(claimPeriod(g,'day','v2:plant',5,now,p.id),false);
- const q=ensurePeriod(g,'day',now+24*H,5);assert.equal(visiblePeriodDefinitions('day',5,q).length,4);
+ const before=structuredClone(g),defs=periodDefinitions('day',5,p);assert.equal(defs.length,4);assert.ok(defs.every(d=>d.id.startsWith('v2:')));
+ assert.equal(defs.filter(d=>periodClaimStatus(p,d)==='claimed').length,3);assert.deepEqual(g,before);assert.equal(claimPeriod(g,'day','v2:plant',5,now,p.id),false);
+ const q=ensurePeriod(g,'day',now+24*H,5);assert.equal(periodDefinitions('day',5,q).length,4);assert.ok(periodDefinitions('day',5,q).every(d=>periodClaimStatus(q,d)==='open'));
 });
