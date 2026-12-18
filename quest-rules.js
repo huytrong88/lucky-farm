@@ -4,12 +4,12 @@ export const periodId=(kind,now)=>kind==='day'?farmDayAt(now):Math.floor((farmDa
 export function ensurePeriod(state,kind,now,level){
   state.periods=state.periods||{};const id=periodId(kind,now);
   let p=state.periods[kind];
-  if(!p||p.id!==id)state.periods[kind]=p={id,base:{...state.stats},claimed:[],missionV2:{level:null,legacyReady:[]}};
-  // Freeze a legacy period's already-earned rewards; do not reset the baseline or claims.
+  if(!p||p.id!==id)state.periods[kind]=p={id,base:{...state.stats},claimed:[],missionV2:{level:null}};
+  // Adopt the compact plan without resetting the baseline or paid claims.
   // An in-progress period receives the compact plan only once, at its current level.
   if(Number.isSafeInteger(level)&&level>=1){
     if(!p.missionV2){
-      p.missionV2={level,legacyReady:legacyDefinitions(kind,level).filter(d=>!p.claimed.includes(d.id)&&periodProgress(state,p,d)>=d.goal).map(d=>d.id)};
+      p.missionV2={level};
     }else if(p.missionV2.level===null)p.missionV2.level=level;
   }
   return p;
@@ -18,35 +18,15 @@ export function recordStat(state,key,n,now){
   ensurePeriod(state,'day',now);ensurePeriod(state,'week',now);
   state.stats[key]=(state.stats[key]||0)+n;
 }
-const task=(id,name,key,lv,goal,reward,weekGoal,weekReward,icon)=>({id,name,key,lv,goal,reward,weekGoal,weekReward,icon});
-const PERIOD=[
- task(0,'Gieo hạt','plant',1,5,25,35,150,'🌱'),
- task(1,'Thu hoạch','harvest',1,5,40,35,220,'🧺'),
- task(2,'Bán nông sản','sell',1,100,30,700,180,'🪙'),
- task('till','Làm đất','till',1,5,20,35,120,'🪏'),
- task('water','Tưới nước cho cây','water',1,3,15,20,90,'💧'),
- task('orders','Giao đơn hàng','order',1,2,30,12,200,'📦'),
- task('harvest-2','Thu hoạch bội thu','harvest',2,12,60,80,400,'🧺'),
- task('feed','Cho vật nuôi ăn','feed',2,2,25,10,150,'🥣'),
- task('products','Thu sản phẩm chăn nuôi','product',2,2,40,12,260,'🥚'),
- task('rain','Hứng nước mưa','rain',1,1,15,4,80,'🌧'),
- task('fertilize','Bón phân cho cây','fertilize',3,3,25,18,150,'🛍️'),
- task('spray','Trị sâu bệnh','spray',3,2,25,10,150,'🧴'),
- task('plant-2','Gieo trồng mở rộng','plant',5,15,60,100,400,'🌱'),
- task('fruit','Thu hoạch trái cây','fruit',5,2,50,10,300,'🍊'),
- task('orders-2','Hoàn thành nhiều đơn','order',5,5,80,30,500,'📦'),
- task('sell-2','Doanh thu nông trại','sell',8,1500,120,9000,700,'🪙'),
- task('harvest-3','Vụ mùa lớn','harvest',10,30,150,180,900,'🌾'),
- task('product-2','Chăn nuôi năng suất cao','product',12,8,160,45,1000,'🥛'),
- task('fruit-2','Vườn cây trĩu quả','fruit',15,8,180,45,1000,'🍎'),
- task('orders-3','Nhà cung ứng chuyên nghiệp','order',20,10,250,60,1500,'🚚'),
- task('sell-3','Doanh thu vượt trội','sell',30,6000,350,35000,2200,'🪙'),
- task('harvest-4','Nông trại hàng đầu','harvest',40,70,400,420,2500,'🌟')
-];
-function legacyDefinitions(kind,level){
- const week=kind==='week';
- return PERIOD.filter(d=>d.lv<=level).map(d=>({...d,goal:week?d.weekGoal:d.goal,reward:week?d.weekReward:d.reward,xp:week?60:10}));
-}
+// Legacy IDs are used solely to recognize rewards already paid in the
+// current period. The old reward table is deliberately no longer payable.
+const OLD_KEYS=new Map([
+ [0,'plant'],[1,'harvest'],[2,'sell'],['till','till'],['water','water'],['orders','order'],
+ ['harvest-2','harvest'],['feed','feed'],['products','product'],['rain','rain'],
+ ['fertilize','fertilize'],['spray','spray'],['plant-2','plant'],['fruit','fruit'],
+ ['orders-2','order'],['sell-2','sell'],['harvest-3','harvest'],['product-2','product'],
+ ['fruit-2','fruit'],['orders-3','order'],['sell-3','sell'],['harvest-4','harvest']
+]);
 // One reward per work category per period. No income, purchases, repetitive
 // care or extra tier stacking; lock difficulty to the level at period start.
 const MISSION_BANDS=[
@@ -72,26 +52,14 @@ export function periodDefinitions(kind,level,p){
  return keys.map(key=>{const [name,icon,unit,base]=MISSION_TYPES[key];return {id:'v2:'+key,key,name,icon,unit,goal:band[key]*(weekly?5:1),reward:(base+band.bonus)*(weekly?5:1),xp:weekly?40:10,lv:1}});
 }
 export const periodProgress=(state,p,d)=>Math.max(0,(state.stats[d.key]||0)-(p.base[d.key]||0));
-function oldKey(id){return PERIOD.find(d=>d.id===id)?.key}
 export function periodClaimStatus(p,d){
- if(p.claimed.includes(d.id)||p.claimed.some(id=>oldKey(id)===d.key))return 'claimed';
- if((p.missionV2?.legacyReady||[]).some(id=>oldKey(id)===d.key&&!p.claimed.includes(id)))return 'legacy';
- return 'open';
-}
-export function legacyPeriodRewards(kind,p){
- const ids=p.missionV2?.legacyReady||[];
- return legacyDefinitions(kind,p.missionV2?.level??1).filter(d=>ids.includes(d.id)&&!p.claimed.includes(d.id));
+ return p.claimed.includes(d.id)||p.claimed.some(id=>OLD_KEYS.get(id)===d.key)?'claimed':'open';
 }
 export function claimPeriod(state,kind,id,level,now,expectedPeriod){
  const p=ensurePeriod(state,kind,now,level);
- if(p.id!==expectedPeriod||p.claimed.includes(id))return false;
+ if(p.id!==expectedPeriod)return false;
  const d=periodDefinitions(kind,level,p).find(x=>x.id===id);
- if(d){if(periodClaimStatus(p,d)!=='open'||periodProgress(state,p,d)<d.goal)return false}
- else{
-   const legacy=legacyPeriodRewards(kind,p).find(x=>x.id===id);
-   if(!legacy||periodProgress(state,p,legacy)<legacy.goal)return false;
-   p.claimed.push(id);state.coins+=legacy.reward;state.xp+=legacy.xp;return true;
- }
+ if(!d||periodClaimStatus(p,d)!=='open'||periodProgress(state,p,d)<d.goal)return false;
  p.claimed.push(id);state.coins+=d.reward;state.xp+=d.xp;return true;
 }
 const ach=(id,name,key,lv,goal,reward,icon,xp=20)=>({id,name,key,lv,goal,reward,icon,xp});

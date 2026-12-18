@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {farmDayAt,periodId,ensurePeriod,recordStat,periodDefinitions,periodProgress,periodClaimStatus,legacyPeriodRewards,claimPeriod,ACHIEVEMENTS,ACHIEVEMENT_TRACKS,achievementProgress,claimAchievement,dailyOrders,doneOrders,canDeliver,deliverOrder} from '../quest-rules.js';
+import {farmDayAt,periodId,ensurePeriod,recordStat,periodDefinitions,periodProgress,periodClaimStatus,claimPeriod,ACHIEVEMENTS,ACHIEVEMENT_TRACKS,achievementProgress,claimAchievement,dailyOrders,doneOrders,canDeliver,deliverOrder} from '../quest-rules.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createHash} from 'node:crypto';
@@ -54,19 +54,23 @@ test('day and week have at most four distinct work categories, moderate rewards,
  const p={id:10,missionV2:{level:10}},a=periodDefinitions('day',10,p),b=periodDefinitions('day',10,{...p,id:11});
  assert.ok(a.some(d=>d.key==='fruit'));assert.ok(b.some(d=>d.key==='product'));
 });
-test('old period preserves base, IDs, balance and already earned rewards, but no new duplicate claims',()=>{
+test('old period keeps baseline and paid claims but rejects every unpaid legacy reward',()=>{
  const g=state(),p={id:periodId('day',now),base:{plant:0,harvest:0,sell:400,feed:5,product:6,decor:2,order:0},claimed:[0]};
  g.periods={day:p};const base=structuredClone(p.base),coins=g.coins,xp=g.xp;
  ensurePeriod(g,'day',now,10);
  assert.deepEqual(p.base,base);assert.deepEqual(p.claimed,[0]);assert.equal(g.coins,coins);assert.equal(g.xp,xp);
  const defs=periodDefinitions('day',10,p),plant=defs.find(d=>d.key==='plant'),harvest=defs.find(d=>d.key==='harvest');
- assert.equal(periodClaimStatus(p,plant),'claimed');assert.equal(periodClaimStatus(p,harvest),'legacy');
- assert.ok(legacyPeriodRewards('day',p).some(d=>d.id===1));
+ assert.equal(periodClaimStatus(p,plant),'claimed');assert.equal(periodClaimStatus(p,harvest),'open');
  assert.equal(claimPeriod(g,'day',plant.id,10,now,p.id),false);assert.equal(claimPeriod(g,'day',harvest.id,10,now,p.id),false);
- assert.equal(claimPeriod(g,'day',1,10,now,p.id),true);assert.equal(g.coins,coins+40);assert.equal(g.xp,xp+10);
- assert.equal(claimPeriod(g,'day',1,10,now,p.id),false);assert.equal(claimPeriod(g,'day',harvest.id,10,now,p.id),false);
- g.stats.harvest=100;assert.equal(claimPeriod(g,'day','harvest-2',10,now,p.id),false);assert.equal(claimPeriod(g,'day','harvest-3',10,now,p.id),false);
- assert.deepEqual(p.claimed,[0,1]);assert.deepEqual(p.base,base);
+ g.stats.harvest=100;
+ // Also reject legacyReady entries saved by the previous preview.
+ p.missionV2.legacyReady=[1,'harvest-2','harvest-3'];
+ for(const id of [1,'harvest-2','harvest-3'])assert.equal(claimPeriod(g,'day',id,10,now,p.id),false);
+ assert.equal(g.coins,coins);assert.equal(g.xp,xp);
+ assert.equal(claimPeriod(g,'day',harvest.id,10,now,p.id),true);
+ assert.equal(g.coins,coins+harvest.reward);assert.equal(g.xp,xp+harvest.xp);
+ assert.equal(claimPeriod(g,'day',harvest.id,10,now,p.id),false);
+ assert.deepEqual(p.claimed,[0,harvest.id]);assert.deepEqual(p.base,base);
 });
 test('new plan pays only once per category per period; old ID cannot be claimed after upgrade',()=>{
  const g=state(),p=ensurePeriod(g,'day',now,10),d=periodDefinitions('day',10,p).find(x=>x.key==='harvest');
@@ -106,8 +110,8 @@ test('weekly carryover cannot stack a new reward on an old paid category and exp
  g.stats.harvest=200;g.stats.product=50;g.periods={week:p};
  ensurePeriod(g,'week',now,20);const d=periodDefinitions('week',20,p).find(x=>x.key==='harvest');
  assert.equal(periodClaimStatus(p,d),'claimed');assert.equal(claimPeriod(g,'week',d.id,20,now,p.id),false);
- assert.ok(legacyPeriodRewards('week',p).some(x=>x.id==='products'));
+ p.missionV2.legacyReady=['products'];assert.equal(claimPeriod(g,'week','products',20,now,p.id),false);
  const before=structuredClone(g);assert.equal(claimPeriod(g,'week','harvest-4',50,now,p.id),false);assert.deepEqual(g,before);
- const later=now+7*24*H,q=ensurePeriod(g,'week',later,20);assert.notEqual(q.id,p.id);assert.deepEqual(q.claimed,[]);assert.deepEqual(q.missionV2.legacyReady,[]);
+ const later=now+7*24*H,q=ensurePeriod(g,'week',later,20);assert.notEqual(q.id,p.id);assert.deepEqual(q.claimed,[]);assert.equal(q.missionV2.legacyReady,undefined);
  assert.equal(periodClaimStatus(q,d),'open');assert.equal(claimPeriod(g,'week','products',20,later,p.id),false);
 });
