@@ -1,10 +1,17 @@
 // Stable IDs: numeric legacy claims are never reallocated.
 export const farmDayAt=now=>Math.floor((now+25200000)/86400000);
 export const periodId=(kind,now)=>kind==='day'?farmDayAt(now):Math.floor((farmDayAt(now)+3)/7);
-export function ensurePeriod(state,kind,now){
+export function ensurePeriod(state,kind,now,level){
   state.periods=state.periods||{};const id=periodId(kind,now);
   let p=state.periods[kind];
-  if(!p||p.id!==id)state.periods[kind]=p={id,base:{...state.stats},claimed:[]};
+  if(!p||p.id!==id)state.periods[kind]=p={id,base:{...state.stats},claimed:[],missionV2:{level:null,legacyReady:[]}};
+  // Freeze a legacy period's already-earned rewards; do not reset the baseline or claims.
+  // An in-progress period receives the compact plan only once, at its current level.
+  if(Number.isSafeInteger(level)&&level>=1){
+    if(!p.missionV2){
+      p.missionV2={level,legacyReady:legacyDefinitions(kind,level).filter(d=>!p.claimed.includes(d.id)&&periodProgress(state,p,d)>=d.goal).map(d=>d.id)};
+    }else if(p.missionV2.level===null)p.missionV2.level=level;
+  }
   return p;
 }
 export function recordStat(state,key,n,now){
@@ -36,24 +43,65 @@ const PERIOD=[
  task('sell-3','Doanh thu vượt trội','sell',30,6000,350,35000,2200,'🪙'),
  task('harvest-4','Nông trại hàng đầu','harvest',40,70,400,420,2500,'🌟')
 ];
-export function periodDefinitions(kind,level){
+function legacyDefinitions(kind,level){
  const week=kind==='week';
  return PERIOD.filter(d=>d.lv<=level).map(d=>({...d,goal:week?d.weekGoal:d.goal,reward:week?d.weekReward:d.reward,xp:week?60:10}));
 }
+// One reward per work category per period. No income, purchases, repetitive
+// care or extra tier stacking; lock difficulty to the level at period start.
+const MISSION_BANDS=[
+ {lv:1,plant:5,harvest:5,order:1,product:1,fruit:1,bonus:0},
+ {lv:5,plant:8,harvest:8,order:2,product:2,fruit:2,bonus:5},
+ {lv:10,plant:12,harvest:12,order:3,product:3,fruit:3,bonus:10},
+ {lv:20,plant:18,harvest:18,order:4,product:5,fruit:5,bonus:20},
+ {lv:30,plant:24,harvest:24,order:5,product:8,fruit:8,bonus:30}
+];
+const MISSION_TYPES={
+ plant:['Gieo trồng đúng vụ','🌱','ô đã gieo',15],
+ harvest:['Thu hoạch mùa vụ','🧺','lần thu hoạch',25],
+ order:['Giao hàng đúng hẹn','📦','đơn đã giao',20],
+ product:['Sản phẩm chăn nuôi','🥚','sản phẩm',25],
+ fruit:['Trái cây tươi','🍊','lần thu quả',25]
+};
+export function periodDefinitions(kind,level,p){
+ const lv=p?.missionV2?.level??level,band=MISSION_BANDS.filter(d=>d.lv<=lv).at(-1)||MISSION_BANDS[0],weekly=kind==='week';
+ const keys=['plant','harvest','order'];
+ // Alternate orchard/livestock in daily missions; weekly covers both once unlocked.
+ if(lv>=5){if(weekly){keys.splice(0,1,'fruit');keys.push('product')}else keys.push((p?.id??0)%2===0?'fruit':'product')}
+ else if(lv>=2)keys.push('product');
+ return keys.map(key=>{const [name,icon,unit,base]=MISSION_TYPES[key];return {id:'v2:'+key,key,name,icon,unit,goal:band[key]*(weekly?5:1),reward:(base+band.bonus)*(weekly?5:1),xp:weekly?40:10,lv:1}});
+}
 export const periodProgress=(state,p,d)=>Math.max(0,(state.stats[d.key]||0)-(p.base[d.key]||0));
+function oldKey(id){return PERIOD.find(d=>d.id===id)?.key}
+export function periodClaimStatus(p,d){
+ if(p.claimed.includes(d.id)||p.claimed.some(id=>oldKey(id)===d.key))return 'claimed';
+ if((p.missionV2?.legacyReady||[]).some(id=>oldKey(id)===d.key&&!p.claimed.includes(id)))return 'legacy';
+ return 'open';
+}
+export function legacyPeriodRewards(kind,p){
+ const ids=p.missionV2?.legacyReady||[];
+ return legacyDefinitions(kind,p.missionV2?.level??1).filter(d=>ids.includes(d.id)&&!p.claimed.includes(d.id));
+}
 export function claimPeriod(state,kind,id,level,now,expectedPeriod){
-  const p=ensurePeriod(state,kind,now),d=periodDefinitions(kind,level).find(x=>x.id===id);
-  if(p.id!==expectedPeriod||!d||p.claimed.includes(id)||periodProgress(state,p,d)<d.goal)return false;
-  p.claimed.push(id);state.coins+=d.reward;state.xp+=d.xp;return true;
+ const p=ensurePeriod(state,kind,now,level);
+ if(p.id!==expectedPeriod||p.claimed.includes(id))return false;
+ const d=periodDefinitions(kind,level,p).find(x=>x.id===id);
+ if(d){if(periodClaimStatus(p,d)!=='open'||periodProgress(state,p,d)<d.goal)return false}
+ else{
+   const legacy=legacyPeriodRewards(kind,p).find(x=>x.id===id);
+   if(!legacy||periodProgress(state,p,legacy)<legacy.goal)return false;
+   p.claimed.push(id);state.coins+=legacy.reward;state.xp+=legacy.xp;return true;
+ }
+ p.claimed.push(id);state.coins+=d.reward;state.xp+=d.xp;return true;
 }
 const ach=(id,name,key,lv,goal,reward,icon,xp=20)=>({id,name,key,lv,goal,reward,icon,xp});
 const LEGACY=[
- ach(0,'Gieo 5 ô đất','plant',1,5,25,'🌱'),
- ach(1,'Thu hoạch 5 lần','harvest',1,5,40,'🧺'),
- ach(2,'Bán 100 xu nông sản','sell',1,100,30,'🪙'),
- ach(3,'Cho vật nuôi ăn 2 lần','feed',1,2,20,'🥣'),
- ach(4,'Thu 3 sản phẩm chăn nuôi','product',1,3,45,'🥛'),
- ach(5,'Mua 1 vật trang trí','decor',1,1,20,'🌳')
+ ach(0,'Những hạt giống đầu tiên','plant',1,5,25,'🌱'),
+ ach(1,'Vụ mùa đầu tiên','harvest',1,5,40,'🧺'),
+ ach(2,'Quầy hàng khởi nghiệp','sell',1,100,30,'🪙'),
+ ach(3,'Người bạn của vật nuôi','feed',1,2,20,'🥣'),
+ ach(4,'Sản vật đầu tay','product',1,3,45,'🥛'),
+ ach(5,'Góc nông trại xinh','decor',1,1,20,'🌳')
 ];
 const series=[
  ['plant','Người gieo hạt','🌱',[[3,25,80],[8,100,220],[15,500,600],[25,1500,1800],[40,5000,4500]]],
@@ -70,7 +118,29 @@ const series=[
  ['land','Mở mang đất đai','🗺️',[[5,20,100],[10,45,250],[20,110,800],[35,245,2000],[50,425,4500]]],
  ['rain','Người đón mưa','🌧',[[2,5,60],[8,20,200],[20,100,600],[40,300,1800]]]
 ];
-export const ACHIEVEMENTS=Object.freeze([...LEGACY,...series.flatMap(([key,name,icon,tiers])=>tiers.map(([lv,goal,reward],i)=>ach(key+':'+(i+1),name+' '+(i+1),key,lv,goal,reward,icon,20+lv*2))).sort((a,b)=>a.lv-b.lv)]);
+const TITLES={
+ plant:['Mầm xanh vững vàng','Người ươm giống','Chuyên gia gieo trồng','Nhà canh tác quy mô','Bậc thầy canh tác'],
+ harvest:['Mùa màng khởi sắc','Người gặt hái','Vựa nông sản','Chủ mùa vàng','Huyền thoại mùa vàng'],
+ sell:['Quầy hàng nhộn nhịp','Thương nhân uy tín','Nhà kinh doanh nông sản','Thương hiệu nông trại','Đế chế thương mại'],
+ feed:['Người chăm đàn','Chủ đàn khỏe mạnh','Quản lý đàn chuyên nghiệp','Bậc thầy chăm sóc vật nuôi'],
+ product:['Chuồng trại năng suất','Nguồn thực phẩm ổn định','Nhà sản xuất chăn nuôi','Trang trại chăn nuôi kiểu mẫu'],
+ decor:['Người kiến tạo','Nông trại khang trang','Nhà quy hoạch nông trại','Kiến trúc sư điền trang'],
+ order:['Đối tác tin cậy','Nhà cung ứng địa phương','Chuyên gia giao vận','Trung tâm phân phối','Nhà cung ứng hàng đầu'],
+ till:['Luống đất màu mỡ','Người cải tạo đất','Chuyên gia chuẩn bị mùa vụ','Bậc thầy cải tạo đất'],
+ water:['Giữ ẩm mầm xanh','Người chăm vườn','Chuyên gia tưới tiêu','Bậc thầy chăm cây'],
+ fruit:['Vườn quả khởi sắc','Vườn cây trĩu quả','Nhà sản xuất trái cây','Vua trái cây'],
+ plots:['Khu vườn mở rộng','Cánh đồng màu mỡ','Vùng canh tác chuyên canh','Khu sản xuất quy mô','Điền trang lớn','Điền trang kiểu mẫu'],
+ land:['Bước đầu khai hoang','Nông trại rộng mở','Vùng đất thịnh vượng','Điền trang bát ngát','Lãnh địa nông nghiệp'],
+ rain:['Đón giọt mưa đầu mùa','Người giữ nguồn nước','Chuyên gia tận dụng nước mưa','Nông trại xanh bền vững']
+};
+const TRACKS={
+ plant:['Gieo trồng','ô đã gieo'],harvest:['Thu hoạch','lần thu hoạch'],sell:['Kinh doanh','xu doanh thu'],
+ feed:['Chăm sóc vật nuôi','lần cho ăn'],product:['Sản xuất chăn nuôi','sản phẩm'],decor:['Xây dựng nông trại','vật phẩm'],
+ order:['Cung ứng nông sản','đơn hàng'],till:['Cải tạo đất','ô làm đất'],water:['Chăm sóc cây','lần tưới'],
+ fruit:['Vườn cây ăn quả','lần thu quả'],plots:['Quy mô canh tác','ô ruộng sở hữu'],land:['Mở rộng diện tích','ô đất mở rộng'],rain:['Tận dụng nước mưa','lần hứng mưa']
+};
+export const ACHIEVEMENT_TRACKS=Object.freeze(series.map(([key,,icon])=>({key,name:TRACKS[key][0],unit:TRACKS[key][1],icon})));
+export const ACHIEVEMENTS=Object.freeze([...LEGACY,...series.flatMap(([key,name,icon,tiers])=>tiers.map(([lv,goal,reward],i)=>ach(key+':'+(i+1),TITLES[key][i],key,lv,goal,reward,icon,20+lv*2))).sort((a,b)=>a.lv-b.lv)]);
 export function achievementProgress(state,d){
  return d.key==='plots'?state.plots.length:d.key==='land'?(state.land?.paid||0):(state.stats[d.key]||0);
 }
