@@ -37,12 +37,12 @@ function fixture(){
  return {ctx,run,game,home,obstacle,saves,notices,document,button,ghost};
 }
 test('arrange toggle is beside grid controls, opens mode without writing and exits cleanly',()=>{
- assert.match(html,/id="gridToggle"[\s\S]{0,300}id="arrangeToggle"/);
+ assert.match(html,/<div class="navrow layoutNav"><button id="arrangeToggle"[^>]*>✥<\/button><button id="gridToggle"[^>]*>▦<\/button><button id="reset"[^>]*>⌂<\/button><\/div>/);
  const f=fixture(),before=structuredClone(f.game);
- f.run('toggleArrangeMode();beginArrangeMove(home)');assert.equal(f.button.attributes['aria-pressed'],'true');
+ f.run('toggleArrangeMode();beginArrangeMove(home)');assert.equal(f.button.attributes['aria-pressed'],'true');assert.equal(f.button.title,'Sắp xếp: Bật');
  f.run('previewArrangeMove(4.5,4.5)');assert.equal(f.ghost().visible,true);assert.equal(f.ghost().material.color.value,0x28b953);
  assert.deepEqual(f.game,before);assert.equal(f.home.position.x,1.5);assert.equal(f.saves.length,0);
- f.run('toggleArrangeMode()');assert.equal(f.button.attributes['aria-pressed'],'false');assert.equal(f.ghost().visible,false);assert.equal(f.document.querySelector('#arrangeMoveBar'),null);assert.deepEqual(f.game,before);
+ f.run('toggleArrangeMode()');assert.equal(f.button.attributes['aria-pressed'],'false');assert.equal(f.button.title,'Sắp xếp: Tắt');assert.equal(f.ghost().visible,false);assert.equal(f.document.querySelector('#arrangeMoveBar'),null);assert.deepEqual(f.game,before);
 });
 test('invalid location is red and confirmation cannot save; valid preview confirms exactly once without changing inventory or timers',()=>{
  const f=fixture(),before=structuredClone(f.game);f.run('toggleArrangeMode();beginArrangeMove(home);previewArrangeMove(7.5,7.5)');
@@ -87,4 +87,24 @@ test('real persistence updates attached homes before one save, while preserving 
  const ctx=vm.createContext({game,o,farmHomePosition:i=>{game.positions[i].x=game.positions[2].x+1;game.positions[i].z=game.positions[2].z+1},save:()=>saved.push(structuredClone(game))});
  vm.runInContext(section('function persistLayout(o,','let objectPopup=')+'persistLayout(o,true)',ctx);
  assert.equal(saved.length,1);assert.deepEqual(saved[0].positions[3],{x:7,z:10,home:2,age:987,food:1234});assert.equal(saved[0].positions[2].treeAt,345);assert.deepEqual(saved[0].plots,[{type:4,at:1234}]);
+});
+
+test('compact layout controls keep equal round buttons, and both action and confirmation panels use the same translucent theme',()=>{
+ assert.match(html,/#navpad \.layoutNav\{display:grid;grid-template-columns:repeat\(3,34px\);gap:3px/);
+ assert.match(html,/#navpad \.layoutNav button\{width:34px;height:34px;border-radius:50%/);
+ const style=section('#arrangeMoveBar,.arrangePopup,.layoutPopup{','#arrangeMoveBar,.arrangePopup{bottom');
+ assert.match(style,/width:max-content;max-width:min\(310px,calc\(100vw - 20px\)\)/);
+ assert.match(style,/background:rgba\(255,253,240,\.72\)/);assert.match(style,/-webkit-backdrop-filter:blur\(9px\)/);
+ assert.match(html,/p.className=arrangeMode\?'arrangePopup':'layoutPopup'/);
+ assert.match(html,/min-height:44px;flex:1 1 auto;padding:5px 8px;font-size:12px/);
+ assert.match(html,/#arrangeMoveBar \.arrangeButtons\{display:grid;grid-template-columns:1fr 1fr\}/);
+});
+test('actual object menu renders compact named action row and retains each action callback',()=>{
+ const document={nodes:new Map(),createElement(){return new Node(this)},addEventListener(){}};document.body=new Node(document);
+ const o={visible:true,parent:{},userData:{decorId:8,label:'Nhà kính'}},actions=[];
+ const ctx=vm.createContext({o,document,arrangeMode:true,arrangeEditError:()=>'',closeStatus(){},closeObjectPopup(){},tractorJob:null,objectPopup:null,objectOutline:null,navigator:{},THREE:{BoxHelper:class{}},scene:{add(){}},arrangeLabel:o=>o.userData.label,isTractorObject:()=>false,itemCanRotate:()=>true,beginArrangeMove:()=>actions.push('move'),rotateLayoutItem:()=>actions.push('rotate'),game:{decor:[8],positions:{8:{stored:false}}},decor:{8:{}},removeDecor:()=>actions.push('store'),save:()=>actions.push('save'),notice(){}});
+ vm.runInContext(section('function layoutMenu(o){',"document.addEventListener('pointerdown',e=>{if(objectPopup")+'layoutMenu(o)',ctx);
+ const panel=document.body.children[0],buttons=panel.children[1];assert.equal(panel.className,'arrangePopup');assert.equal(panel.children[0].textContent,'Nhà kính');assert.equal(buttons.className,'arrangeButtons');
+ assert.deepEqual(buttons.children.map(b=>b.textContent),['↔ Di chuyển','↻ Xoay 90°','↓ Cất kho']);
+ for(const b of buttons.children)b.onclick();assert.deepEqual(actions,['move','rotate','store','save']);assert.equal(ctx.game.positions[8].stored,true);
 });
