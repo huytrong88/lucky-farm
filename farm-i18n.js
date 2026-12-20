@@ -294,6 +294,12 @@ export const EN=Object.freeze({
  "Ngoài giới hạn nông trại": "Outside farm boundaries",
  "Ngô": "Corn",
  "Ngôn ngữ": "Language",
+ "Ngôn ngữ không hợp lệ": "Invalid language",
+ "Không lưu được ngôn ngữ": "Unable to save language",
+ "Đang chờ đồng bộ ngôn ngữ": "Language preference pending sync",
+ "Ngôn ngữ đã lưu theo tài khoản": "Language saved to account",
+ "Chưa kiểm tra ngôn ngữ tài khoản": "Account language not yet checked",
+ "Không thể lưu ngôn ngữ trên thiết bị. Lựa chọn sẽ đồng bộ khi có kết nối.": "Unable to save language on this device. The choice will sync when connected.",
  "Người làm vườn tài ba": "Master Gardener",
  "Người nhận": "Recipient",
  "Người nhận chưa có nông trại đã đồng bộ": "Recipient has not synced a farm yet",
@@ -781,6 +787,12 @@ export function originalText(element){
  }).join('');
 }
 export const getLanguage=()=>language;
+// The UI remains standalone for guests. The authenticated game supplies a
+// scoped choice handler; applying a server preference does not fire a write.
+let accountChoiceHandler=null,accountScoped=false,renderInstalled=null;
+export function bindAccountLanguageChoice(handler){accountChoiceHandler=handler}
+export function displayAccountLanguage(value){accountScoped=true;language=validLanguage(value);renderInstalled?.()}
+
 export function installLanguage(doc=globalThis.document,win=globalThis.window){
  if(!doc?.body||!win)return null;
  let storage;try{storage=win.localStorage}catch{}
@@ -794,11 +806,13 @@ export function installLanguage(doc=globalThis.document,win=globalThis.window){
   localizeTree(doc.body);
  }
  function choose(value,persist=true){
+  if(persist&&accountChoiceHandler?.(value))return;
   language=validLanguage(value);render();
   if(persist&&!writeLanguage(storage,language)){
    win.alert?.(translate('Thiết bị không lưu được ngôn ngữ; lựa chọn chỉ áp dụng trong phiên này.'));
   }
  }
+ renderInstalled=render;
  for(const button of buttons)button.addEventListener('click',()=>choose(button.dataset.lang));
  render();
  const observer=new win.MutationObserver(mutations=>{
@@ -809,7 +823,7 @@ export function installLanguage(doc=globalThis.document,win=globalThis.window){
   }
  });
  observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attributes});
- win.addEventListener('storage',event=>{if(event.key===LANGUAGE_KEY)choose(event.newValue,false)});
+ win.addEventListener('storage',event=>{if(event.key===LANGUAGE_KEY&&!accountScoped)choose(event.newValue,false)});
  return {choose,disconnect:()=>observer.disconnect()};
 }
 if(typeof document!=='undefined'){

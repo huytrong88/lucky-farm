@@ -6,6 +6,7 @@ import {validPlotCount,hasVariablePlots} from '../plot-rules.js';
 import {validGiftNet} from '../gift-rules.js';
 import {listFriends,searchFriend,mutateFriend,visitFriend} from './friends-core.js';
 import {createSessions,sessionCookie,COOKIE_TTL} from './session-core.js';
+import {initializeNewLanguage,getAccountLanguage,putAccountLanguage} from './language-core.js';
 const sessions=createSessions(redis);
 const derive=promisify(scrypt);const KDF={N:32768,r:8,p:3,maxmem:64*1024*1024};
 const err=(status,message)=>Object.assign(new Error(message),{status});
@@ -30,6 +31,8 @@ if(provider==='password'){({uid,name}=await credentialsAccount(req,action==='reg
 else if(provider==='pi'&&action==='login'){if(typeof credential!=='string'||credential.length>16000)throw err(400,'Thiếu thông tin xác thực Pi');await throttle('pi-ip:'+ipOf(req),30,900);const verified=await user({headers:{authorization:'Bearer '+credential}});uid=verified.uid;name='@'+verified.username}
 else throw err(400,'Nhà cung cấp không hợp lệ');
 const account={id:hash(provider+':'+uid),provider,name:String(name).slice(0,120)};
+// Preference initialization is not allowed to block an otherwise valid login.
+try{await initializeNewLanguage(redis,account,action==='register')}catch{}
 await indexGiftAccount(redis,account);
 const webview=req.body?.sessionMode==='webview';
 /* Fetch the authenticated snapshot before handing off. Avoid initializing a
@@ -47,6 +50,8 @@ if(action==='session-handoff'&&method==='POST'){
  const u=await session(req);await throttle('handoff:'+u.id,30,60);return json(res,200,{ticket:await sessions.handoff(req)});
 }
 if(action==='logout'&&method==='POST'){await sessions.revoke(req);res.setHeader('Set-Cookie',sessionCookie('',0));return json(res,200,{ok:true})}
+if(action==='language'&&method==='GET'){const u=await session(req);return json(res,200,await getAccountLanguage(redis,u))}
+if(action==='language'&&method==='PUT'){const u=await session(req);await throttle('language:'+u.id,60,60);return json(res,200,await putAccountLanguage(redis,u,req.body))}
 if(action==='state'&&method==='GET'){const u=await session(req);const data=await readGiftState(redis,u.id);if(hasVariablePlots(data.state)&&req.headers['x-lucky-plot-schema']!=='2')throw err(426,'Vui lòng tải lại game để cập nhật ô ruộng. Tiến độ được giữ nguyên.');return json(res,200,data)}
 if(method==='POST'&&['friends-list','friend-search','friend-invite','friend-accept','friend-remove','friend-visit'].includes(action)){
  const u=await session(req);await throttle('friends:'+u.id,60,60);const body=req.body||{};

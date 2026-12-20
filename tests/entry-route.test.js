@@ -7,7 +7,7 @@ test('Pi verified production domain opens Lucky Farm 3D; exact root redirect lea
  assert.deepEqual(config.redirects,[{source:'/',destination:'/game-3d.html',permanent:false}]);
  assert.ok(!config.rewrites&&!config.routes);
  const html=read('game-3d.html');
- assert.match(html,/data-version="6\.0\.84"/);
+ assert.match(html,/data-version="6\.0\.85"/);
  assert.match(html,/Pi\.init\(\{version:'2\.0',sandbox:accountConfig\.piSandbox\}/);
  assert.match(html,/session-resume/);
  assert.match(read('index.html'),/<title>Lucky Farm v3\.0<\/title>/);
