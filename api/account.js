@@ -7,13 +7,20 @@ import {validGiftNet} from '../gift-rules.js';
 import {listFriends,searchFriend,mutateFriend,visitFriend} from './friends-core.js';
 import {createSessions,sessionCookie,COOKIE_TTL} from './session-core.js';
 import {initializeNewLanguage,getAccountLanguage,putAccountLanguage} from './language-core.js';
+import {requestPiMode,modeAcceptsAccount} from '../pi-mode.js';
+import {createPairCode,resolvePiIdentity} from './pi-link-core.js';
 const sessions=createSessions(redis);
 const derive=promisify(scrypt);const KDF={N:32768,r:8,p:3,maxmem:64*1024*1024};
 const err=(status,message)=>Object.assign(new Error(message),{status});
 const hash=v=>createHash('sha256').update(v).digest('hex');
 function sameOrigin(req){const origin=req.headers.origin;let good=false;try{good=new URL(origin).host===req.headers.host&&new URL(origin).protocol==='https:'}catch{}if(!good||req.headers['x-lucky-request']!=='1')throw err(403,'Yêu cầu không hợp lệ')}
 function stateKey(u){return 'luckyfarm:v6:state:'+u.id}
-const session=sessions.session;
+async function session(req,required=true){
+ const a=await sessions.session(req,false);
+ if(modeAcceptsAccount(a,requestPiMode(req)))return a;
+ if(!required)return null;
+ throw err(401,'Phiên đăng nhập đã hết hạn');
+}
 function localCredentials(body,register){const username=typeof body.username==='string'?body.username.trim().toLowerCase():'';const password=body.password;if(!/^[a-z0-9_]{3,24}$/.test(username))throw err(400,'Tên đăng nhập từ 3–24 ký tự: a-z, 0-9, dấu gạch dưới');if(typeof password!=='string'||password.length<8||password.length>128||Buffer.byteLength(password,'utf8')>512)throw err(register?400:401,register?'Mật khẩu cần từ 8–128 ký tự':'Sai tên đăng nhập hoặc mật khẩu');return {username,password}}
 const LIMIT="local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n";
 async function throttle(key,limit,seconds){const n=await redis(['EVAL',LIMIT,'1','luckyfarm:v6:rate:'+hash(key),String(seconds)]);if(Number(n)>limit)throw err(429,'Quá nhiều yêu cầu. Vui lòng thử lại sau.')}
@@ -24,13 +31,12 @@ export default async function handler(req,res){
 try{
 const action=req.query.action||'config', method=req.method;
 if(method!=='GET')sameOrigin(req);
-if(action==='config'&&method==='GET'){return json(res,200,{passwordLogin:true,plotSchema:2,piSandbox:process.env.PI_SANDBOX==='true',account:await session(req,false)})}
+if(action==='config'&&method==='GET'){return json(res,200,{passwordLogin:!requestPiMode(req),plotSchema:2,piSandbox:process.env.PI_SANDBOX==='true',account:await session(req,false)})}
 if((action==='login'||action==='register')&&method==='POST'){
-const {provider,credential}=req.body||{};let uid,name;
-if(provider==='password'){({uid,name}=await credentialsAccount(req,action==='register'))}
-else if(provider==='pi'&&action==='login'){if(typeof credential!=='string'||credential.length>16000)throw err(400,'Thiếu thông tin xác thực Pi');await throttle('pi-ip:'+ipOf(req),30,900);const verified=await user({headers:{authorization:'Bearer '+credential}});uid=verified.uid;name='@'+verified.username}
+const {provider,credential,pairCode}=req.body||{};let account;
+if(provider==='password'){if(requestPiMode(req))throw err(403,'Trong Pi chỉ đăng nhập bằng Pi Network');const {uid,name}=await credentialsAccount(req,action==='register');account={id:hash(provider+':'+uid),provider,name:String(name).slice(0,120)}}
+else if(provider==='pi'&&action==='login'){if(typeof credential!=='string'||credential.length>16000)throw err(400,'Thiếu thông tin xác thực Pi');await throttle('pi-ip:'+ipOf(req),30,900);const verified=await user({headers:{authorization:'Bearer '+credential}});account=await resolvePiIdentity(redis,verified,pairCode)}
 else throw err(400,'Nhà cung cấp không hợp lệ');
-const account={id:hash(provider+':'+uid),provider,name:String(name).slice(0,120)};
 // Preference initialization is not allowed to block an otherwise valid login.
 try{await initializeNewLanguage(redis,account,action==='register')}catch{}
 await indexGiftAccount(redis,account);
@@ -43,8 +49,16 @@ const {token,ticket}=await sessions.login(req,account,webview);
 res.setHeader('Set-Cookie',sessionCookie(token,COOKIE_TTL));
 return json(res,200,webview?{account,cloud,ticket}:{account});
 }
+if(action==='pi-pair-code'&&method==='POST'){
+ if(requestPiMode(req))throw err(403,'Tạo mã liên kết trên bản Web');
+ const a=await session(req);if(a.provider!=='password'||req.body?.accountId!==a.id)throw err(403,'Chỉ tài khoản Web mới có thể tạo mã liên kết');
+ await throttle('pair:'+a.id,5,600);
+ const verified=await credentialsAccount({...req,body:{username:a.name,password:req.body?.password}},false);
+ if(hash('password:'+verified.uid)!==a.id)throw err(401,'Tài khoản đã thay đổi');
+ return json(res,200,await createPairCode(redis,a));
+}
 if(action==='session-resume'&&method==='POST'){
- await throttle('resume-ip:'+ipOf(req),60,60);return json(res,200,await sessions.resume(req.body?.ticket));
+ await throttle('resume-ip:'+ipOf(req),60,60);return json(res,200,await sessions.resume(req.body?.ticket,requestPiMode(req)?'pi':null));
 }
 if(action==='session-handoff'&&method==='POST'){
  const u=await session(req);await throttle('handoff:'+u.id,30,60);return json(res,200,{ticket:await sessions.handoff(req)});

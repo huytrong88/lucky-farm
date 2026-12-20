@@ -34,9 +34,9 @@ export function createSessions(redis,now=()=>Date.now()){
   await revoke(req);return {token,ticket};
  }
  async function handoff(req){const s=await info(req);if(!s.isMemory)throw expired();return issueTicket(s.account,s.key,s.expiresAt)}
- async function resume(ticket){
+ async function resume(ticket,provider=null){
   if(!validToken(ticket))throw expired();const key=ticketKey(ticket),raw=await redis(['GET',key]);if(!raw)throw expired();
-  const record=JSON.parse(raw);if(!/^luckyfarm:v6:session(?:-memory)?:[a-f0-9]{64}$/.test(record.sourceKey))throw expired();
+  const record=JSON.parse(raw);if(provider&&record.account?.provider!==provider)throw expired();if(!/^luckyfarm:v6:session(?:-memory)?:[a-f0-9]{64}$/.test(record.sourceKey))throw expired();
   if(!await redis(['EVAL',CONSUME_TICKET,'2',key,record.sourceKey,raw]))throw expired();
   const {account,expiresAt}=record,ttl=Math.min(MEMORY_TTL,Math.floor((expiresAt-now())/1000));
   if(!account?.id||!Number.isFinite(ttl)||ttl<1)throw expired();
