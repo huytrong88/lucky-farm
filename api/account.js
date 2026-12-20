@@ -5,17 +5,14 @@ import {netKey,STATE_CAS,readGiftState,sendGift,indexGiftAccount,lookupGiftRecip
 import {validPlotCount,hasVariablePlots} from '../plot-rules.js';
 import {validGiftNet} from '../gift-rules.js';
 import {listFriends,searchFriend,mutateFriend,visitFriend} from './friends-core.js';
-const TTL=30*24*60*60, COOKIE='lf_session';
+import {createSessions,sessionCookie,COOKIE_TTL} from './session-core.js';
+const sessions=createSessions(redis);
 const derive=promisify(scrypt);const KDF={N:32768,r:8,p:3,maxmem:64*1024*1024};
 const err=(status,message)=>Object.assign(new Error(message),{status});
 const hash=v=>createHash('sha256').update(v).digest('hex');
-const random=()=>randomBytes(32).toString('hex');
-function cookies(req){return Object.fromEntries((req.headers.cookie||'').split(';').map(s=>s.trim().split('=')).filter(a=>a.length===2))}
-function cookie(n,v,age){return n+'='+v+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age}
 function sameOrigin(req){const origin=req.headers.origin;let good=false;try{good=new URL(origin).host===req.headers.host&&new URL(origin).protocol==='https:'}catch{}if(!good||req.headers['x-lucky-request']!=='1')throw err(403,'Yêu cầu không hợp lệ')}
 function stateKey(u){return 'luckyfarm:v6:state:'+u.id}
-function sessionKey(t){return 'luckyfarm:v6:session:'+hash(t)}
-async function session(req,required=true){const t=cookies(req)[COOKIE];const raw=t&&/^[a-f0-9]{64}$/.test(t)?await redis(['GET',sessionKey(t)]):null;if(!raw){if(required)throw err(401,'Phiên đăng nhập đã hết hạn');return null}return JSON.parse(raw)}
+const session=sessions.session;
 function localCredentials(body,register){const username=typeof body.username==='string'?body.username.trim().toLowerCase():'';const password=body.password;if(!/^[a-z0-9_]{3,24}$/.test(username))throw err(400,'Tên đăng nhập từ 3–24 ký tự: a-z, 0-9, dấu gạch dưới');if(typeof password!=='string'||password.length<8||password.length>128||Buffer.byteLength(password,'utf8')>512)throw err(register?400:401,register?'Mật khẩu cần từ 8–128 ký tự':'Sai tên đăng nhập hoặc mật khẩu');return {username,password}}
 const LIMIT="local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n";
 async function throttle(key,limit,seconds){const n=await redis(['EVAL',LIMIT,'1','luckyfarm:v6:rate:'+hash(key),String(seconds)]);if(Number(n)>limit)throw err(429,'Quá nhiều yêu cầu. Vui lòng thử lại sau.')}
@@ -34,12 +31,22 @@ else if(provider==='pi'&&action==='login'){if(typeof credential!=='string'||cred
 else throw err(400,'Nhà cung cấp không hợp lệ');
 const account={id:hash(provider+':'+uid),provider,name:String(name).slice(0,120)};
 await indexGiftAccount(redis,account);
-const token=random(),old=cookies(req)[COOKIE];if(old&&/^[a-f0-9]{64}$/.test(old))await redis(['DEL',sessionKey(old)]);
-await redis(['SET',sessionKey(token),JSON.stringify(account),'EX',String(TTL)]);
-res.setHeader('Set-Cookie',cookie(COOKIE,token,TTL));
-return json(res,200,{account});
+const webview=req.body?.sessionMode==='webview';
+/* Fetch the authenticated snapshot before handing off. Avoid initializing a
+   new farm merely because an embedded browser failed to retain the cookie. */
+const cloud=webview?await readGiftState(redis,account.id):undefined;
+if(cloud&&hasVariablePlots(cloud.state)&&req.headers['x-lucky-plot-schema']!=='2')throw err(426,'Vui lòng tải lại game để cập nhật ô ruộng. Tiến độ được giữ nguyên.');
+const {token,ticket}=await sessions.login(req,account,webview);
+res.setHeader('Set-Cookie',sessionCookie(token,COOKIE_TTL));
+return json(res,200,webview?{account,cloud,ticket}:{account});
 }
-if(action==='logout'&&method==='POST'){const t=cookies(req)[COOKIE];if(t&&/^[a-f0-9]{64}$/.test(t))await redis(['DEL',sessionKey(t)]);res.setHeader('Set-Cookie',cookie(COOKIE,'',0));return json(res,200,{ok:true})}
+if(action==='session-resume'&&method==='POST'){
+ await throttle('resume-ip:'+ipOf(req),60,60);return json(res,200,await sessions.resume(req.body?.ticket));
+}
+if(action==='session-handoff'&&method==='POST'){
+ const u=await session(req);await throttle('handoff:'+u.id,30,60);return json(res,200,{ticket:await sessions.handoff(req)});
+}
+if(action==='logout'&&method==='POST'){await sessions.revoke(req);res.setHeader('Set-Cookie',sessionCookie('',0));return json(res,200,{ok:true})}
 if(action==='state'&&method==='GET'){const u=await session(req);const data=await readGiftState(redis,u.id);if(hasVariablePlots(data.state)&&req.headers['x-lucky-plot-schema']!=='2')throw err(426,'Vui lòng tải lại game để cập nhật ô ruộng. Tiến độ được giữ nguyên.');return json(res,200,data)}
 if(method==='POST'&&['friends-list','friend-search','friend-invite','friend-accept','friend-remove','friend-visit'].includes(action)){
  const u=await session(req);await throttle('friends:'+u.id,60,60);const body=req.body||{};
