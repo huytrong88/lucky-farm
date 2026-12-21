@@ -18,7 +18,7 @@ const server=createServer(async(req,res)=>{
   if(name==='/game-3d.html'){
    data=data.toString().replace('https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js','/node_modules/three/examples/jsm/loaders/GLTFLoader.js').replace('https://esm.sh/three@0.170.0','/node_modules/three/build/three.module.js').replace('<script src="https://sdk.minepi.com/pi-sdk.js" defer></script>','<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>');
    // Inject read-only observation into test server, never into deployed app.
-   data=data.replace('const mobility=mobilityDemoMode?createMobilityRuntime(THREE):null;',`const mobility=mobilityDemoMode?createMobilityRuntime(THREE):null;
+   data=data.replace('const mobility=urbanDemoMode?createUrbanRuntime(THREE,{scene,cache,selectables,statusElement:urbanStatus}):mobilityDemoMode?createMobilityRuntime(THREE):null;',`const mobility=urbanDemoMode?createUrbanRuntime(THREE,{scene,cache,selectables,statusElement:urbanStatus}):mobilityDemoMode?createMobilityRuntime(THREE):null;
    window.__mobilityTest=()=>[...placed].filter(([id,o])=>decor[id]?.buildingType).map(([id,o])=>{const c=new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());const lamps=[];o.traverse(m=>{if(m.isMesh&&['red','yellow','leaf'].includes(m.material?.name))lamps.push([m.material.name,m.material.emissiveIntensity])});return {id,type:decor[id].buildingType,anchor:{...game.positions[id]},x:c.x,z:c.z,lamps}});
    window.__mobilityScreen=(x,z)=>{const p=new THREE.Vector3(x,0,z).project(camera);return [(p.x+1)*innerWidth/2,(1-p.y)*innerHeight/2]};`);
   }

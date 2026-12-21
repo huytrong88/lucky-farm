@@ -3,6 +3,7 @@ import {buildTransportGraph,routeAt,routeFamily,vehicleFamily,isPedestrian,initi
 // Render-only child transforms keep editing, collision footprints, and all saved
 // positions anchored to the original placed object.
 const rigs=new WeakMap();
+export const getMobilityRig=root=>rigs.get(root);
 export function mobilityBounds(root){
  const r=rigs.get(root);if(!r)return null;
  root.updateMatrixWorld(true);return r.bounds.clone().applyMatrix4(root.matrixWorld);
@@ -37,7 +38,7 @@ export function prepareMobilityModel(THREE,root,def){
  }
  root.updateMatrixWorld(true);
 }
-function light(r,phase){
+export function light(r,phase){
  if(r.phase===phase)return;r.phase=phase;
  for(const l of r.lights){const active=l.phase===phase;l.mesh.material.color.copy(l.color).multiplyScalar(active?1:.12);l.mesh.material.emissive.copy(l.color);l.mesh.material.emissiveIntensity=active?1.3:0;}
 }

@@ -25,6 +25,11 @@
       "source": "/mobility-demo/",
       "destination": "/mobility-demo",
       "permanent": false
+    },
+    {
+      "source": "/urban-demo/",
+      "destination": "/urban-demo",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -46,6 +51,10 @@
     },
     {
       "source": "/mobility-demo",
+      "destination": "/game-3d.html"
+    },
+    {
+      "source": "/urban-demo",
       "destination": "/game-3d.html"
     }
   ]

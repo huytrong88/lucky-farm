@@ -46,7 +46,12 @@ export const MOBILITY_NEW_CATALOG=Object.freeze(Object.fromEntries([
 ].map(([model,name,cost,lv,w,kind])=>[model,Object.freeze({name,model,cost,lv,w,x:0,z:0,kind})])));
 export const MOBILITY_PRICE_FACTOR=1.5;
 export const MOBILITY_CATALOG=Object.freeze(Object.fromEntries(Object.entries({...ORIGINAL_CITY_CATALOG,...MOBILITY_NEW_CATALOG}).map(([type,d])=>[type,Object.freeze({...d,cost:Math.round(d.cost*MOBILITY_PRICE_FACTOR)})])));
-export const MODERN_BUILDINGS=Object.freeze({...ORIGINAL_CITY_CATALOG,...MOBILITY_NEW_CATALOG});
+export const URBAN_STOP_CATALOG=Object.freeze(Object.fromEntries([
+ ['city-bus-stop-v1','Trạm xe buýt / đón khách',225,5,3,'transitStop'],
+ ['city-rail-platform-v1','Sân ga tàu điện',900,10,10,'transitStop'],
+ ['city-air-gate-v1','Cổng đón khách sân bay',675,12,4.2,'transitStop'],
+].map(([model,name,cost,lv,w,kind])=>[model,Object.freeze({model,name,cost,lv,w,kind,x:0,z:0})])));
+export const MODERN_BUILDINGS=Object.freeze({...ORIGINAL_CITY_CATALOG,...MOBILITY_NEW_CATALOG,...URBAN_STOP_CATALOG});
 export const LANDSCAPE_CATALOG=ORIGINAL_CITY_CATALOG;
 export const LANDSCAPE_TYPES=Object.freeze(["city-swimming-pool-v1", "city-lake-v1", "city-hill-v1", "city-mountain-v1", "city-forest-v1", "city-school-v1", "city-hospital-v1"]);
 export const BASE_CITY_CATALOG=Object.freeze(Object.fromEntries(Object.entries(ORIGINAL_CITY_CATALOG).filter(([type])=>!LANDSCAPE_TYPES.includes(type))));
