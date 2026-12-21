@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {MOBILITY_CATALOG,MOBILITY_NEW_CATALOG,LANDSCAPE_CATALOG,BASE_CITY_CATALOG,MOBILITY_DEMO_KEY,MOBILITY_DISTRICTS,LANDSCAPE_DEMO_KEY,mobilityDemoState,landscapeDemoState,isMobilityDemo} from '../modern-building-catalog.js';
 import {planConstructionPurchase,restoreBuildingDefinitions} from '../construction-rules.js';
 import {EN} from '../farm-i18n.js';
-import {buildTransportGraph,routePorts,routeAt,initialRoute,routePosition,advanceRoute,signalPhase,walkable,chooseWalkTarget,mobilityOverlap,vehicleFamily} from '../mobility-rules.js';
+import {buildTransportGraph,routePorts,routeAt,initialRoute,routePosition,advanceRoute,signalPhase,walkable,chooseWalkTarget,mobilityOverlap,vehicleFamily,routeFamily,isMobilityTile} from '../mobility-rules.js';
 const state=mobilityDemoState(1_700_000_000_000);
 const objects=s=>s.decor.map(id=>({id,type:s.buildingIds[id],...s.positions[id]}));
 test('13 original assets, 40 item price catalogue with exactly 1.5x rounded price; old catalog unchanged',()=>{
@@ -31,6 +31,7 @@ test('new preview is isolated; original fixtures and anchors survive',()=>{
  for(const type of Object.keys(MOBILITY_NEW_CATALOG)){assert.ok(objects(state).some(p=>p.type===type&&!p.stored));assert.ok(objects(state).some(p=>p.type===type&&p.stored))}
 });
 test('route ports rotate correctly; only reciprocal neighboring tiles connect',()=>{
+ assert.equal(routeFamily(3),null);assert.equal(isMobilityTile(3),false);assert.equal(routeFamily(undefined),null);
  assert.deepEqual(routePorts('city-road-turn-v1',Math.PI/2),[3,0]);
  const graph=buildTransportGraph([{type:'city-road-straight-v1',x:1.5,z:1.5,angle:0},{type:'city-road-straight-v1',x:1.5,z:4.5,angle:Math.PI/2},{type:'city-runway-v1',x:1.5,z:-1.5,angle:0}]);
  assert.equal(routeAt(graph,'road',1.5,1.5).links.length,0);assert.equal(initialRoute(graph,'road',{x:1.5,z:1.5}),null);assert.equal(routeAt(graph,'runway',1.5,1.5),null);

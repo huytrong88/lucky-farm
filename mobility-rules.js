@@ -6,7 +6,7 @@ const PORTS={
  'city-road-t-v1':[0,1,3],'city-road-cross-v1':[0,1,2,3],'city-road-end-v1':[0],
  'city-runway-v1':[0,2],'city-rail-straight-v1':[0,2],'city-rail-turn-v1':[0,1],
 };
-export const routeFamily=type=>type?.startsWith('city-road-')?'road':type==='city-runway-v1'?'runway':type?.startsWith('city-rail-')?'rail':null;
+export const routeFamily=type=>typeof type!=='string'?null:type.startsWith('city-road-')?'road':type==='city-runway-v1'?'runway':type.startsWith('city-rail-')?'rail':null;
 export const vehicleFamily=type=>['city-car-v1','city-bus-v1'].includes(type)?'road':type==='city-plane-v1'?'runway':type==='city-train-v1'?'rail':null;
 export const isPedestrian=type=>typeof type==='string'&&type.startsWith('city-person-');
 export const isMobilityTile=type=>!!routeFamily(type)||type==='city-grass-v1';
