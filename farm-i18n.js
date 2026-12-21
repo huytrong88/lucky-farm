@@ -1,5 +1,14 @@
 // UI-only Vietnamese → English catalog. Never translate save keys, IDs, user names, or game rules.
 export const EN=Object.freeze({
+ "Bể bơi": "Swimming pool",
+ "Hồ tự nhiên": "Natural lake",
+ "Đồi xanh": "Green hill",
+ "Dãy núi": "Mountain range",
+ "Rừng cây": "Woodland",
+ "Trường học": "School",
+ "Bệnh viện": "Hospital",
+ "Đồi núi": "Hills & mountains",
+
  "Nhà hiện đại một tầng": "Modern single-storey house",
  "Biệt thự hồ bơi": "Pool villa",
  "Quán cà phê sân vườn": "Garden cafe",

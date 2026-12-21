@@ -21,7 +21,16 @@ export const MODERN_BUILDINGS=Object.freeze({
  ["city-traffic-light-v1"]:Object.freeze({name:"Đèn giao thông",model:"city-traffic-light-v1",cost:110,lv:5,w:0.8,x:0,z:0,kind:"streetFurniture"}),
  ["city-car-v1"]:Object.freeze({name:"Ô tô con",model:"city-car-v1",cost:250,lv:5,w:1.75,x:0,z:0,kind:"vehicle"}),
  ["city-bus-v1"]:Object.freeze({name:"Xe buýt",model:"city-bus-v1",cost:500,lv:7,w:2.8,x:0,z:0,kind:"vehicle"}),
+ ["city-swimming-pool-v1"]:Object.freeze({name:"Bể bơi",model:"city-swimming-pool-v1",cost:1100,lv:8,w:7.5,x:0,z:0,kind:"recreation"}),
+ ["city-lake-v1"]:Object.freeze({name:"Hồ tự nhiên",model:"city-lake-v1",cost:2200,lv:12,w:16,x:0,z:0,kind:"nature"}),
+ ["city-hill-v1"]:Object.freeze({name:"Đồi xanh",model:"city-hill-v1",cost:750,lv:6,w:12,x:0,z:0,kind:"nature"}),
+ ["city-mountain-v1"]:Object.freeze({name:"Dãy núi",model:"city-mountain-v1",cost:2600,lv:14,w:15,x:0,z:0,kind:"nature"}),
+ ["city-forest-v1"]:Object.freeze({name:"Rừng cây",model:"city-forest-v1",cost:1200,lv:9,w:13,x:0,z:0,kind:"nature"}),
+ ["city-school-v1"]:Object.freeze({name:"Trường học",model:"city-school-v1",cost:2600,lv:13,w:12,x:0,z:0,kind:"building"}),
+ ["city-hospital-v1"]:Object.freeze({name:"Bệnh viện",model:"city-hospital-v1",cost:4200,lv:17,w:13,x:0,z:0,kind:"building"}),
 });
+export const LANDSCAPE_TYPES=Object.freeze(["city-swimming-pool-v1", "city-lake-v1", "city-hill-v1", "city-mountain-v1", "city-forest-v1", "city-school-v1", "city-hospital-v1"]);
+export const BASE_CITY_CATALOG=Object.freeze(Object.fromEntries(Object.entries(MODERN_BUILDINGS).filter(([type])=>!LANDSCAPE_TYPES.includes(type))));
 export const modernBuilding=type=>typeof type==='string'&&Object.hasOwn(MODERN_BUILDINGS,type)?MODERN_BUILDINGS[type]:null;
 export const VILLA_DEMO_KEY='lucky-farm-modern-villa-demo-v1';
 export const VILLA_DEMO_ROUTE='/villa-demo';
@@ -39,10 +48,10 @@ export const isCityDemo=pathname=>pathname===CITY_DEMO_ROUTE||pathname===CITY_DE
 // It still collides with other vehicles, poles, buildings, plots, and legacy roads.
 export const cityStreetOverlap=(a,b)=>a==='street'&&['vehicle','streetFurniture'].includes(b)||b==='street'&&['vehicle','streetFurniture'].includes(a);
 export const CITY_DISTRICTS=Object.freeze([
- {name:'Nhà ở',x:-7,z:-15,zoom:.58},
- {name:'Trung tâm',x:19,y:4,z:-13,zoom:.58},
- {name:'Công viên',x:-15,z:15,zoom:.78},
- {name:'Giao thông',x:10,z:16,zoom:.49},
+ {name:'Nhà ở',x:-7,z:-15,zoom:.48},
+ {name:'Trung tâm',x:19,y:9,z:-14,zoom:.40},
+ {name:'Công viên',x:-19,z:17,zoom:.65},
+ {name:'Giao thông',x:7,z:19,zoom:.40},
  {name:'Toàn cảnh',x:0,z:0,zoom:.33},
  {name:'Nông trại',x:-4,z:1,zoom:1.0},
 ]);
@@ -67,6 +76,33 @@ export function cityDemoState(now=Date.now()){
  put('city-bus-v1',18,7.10,-Math.PI/2);put('city-traffic-light-v1',9.30,6.30);put('city-traffic-light-v1',11.72,8.7,Math.PI);
  for(let x=-22.5;x<=22.5;x+=9)put('city-street-lamp-v1',x,8.72,Math.PI);
  // One copy of every SKU is available in fast inventory for a hands-on preview.
- for(const type of Object.keys(MODERN_BUILDINGS))put(type,0,0,0,true);
+ for(const type of Object.keys(BASE_CITY_CATALOG))put(type,0,0,0,true);
+ return s;
+}
+
+export const LANDSCAPE_DEMO_KEY='lucky-farm-modern-landscape-demo-v1';
+export const LANDSCAPE_DEMO_ROUTE='/landscape-demo';
+export const isLandscapeDemo=path=>path===LANDSCAPE_DEMO_ROUTE||path===LANDSCAPE_DEMO_ROUTE+'/';
+export const LANDSCAPE_DISTRICTS=Object.freeze([
+ ...CITY_DISTRICTS,
+ {name:'Hồ tự nhiên',x:-36,z:-4,y:.4,zoom:.65},
+ {name:'Đồi núi',x:-25,z:-30,y:4,zoom:.40},
+ {name:'Rừng cây',x:-35,z:17,y:1,zoom:.72},
+ {name:'Bể bơi',x:-12,z:32,y:0,zoom:1.1},
+ {name:'Trường học',x:3,z:-33,y:2,zoom:.78},
+ {name:'Bệnh viện',x:24,z:-34,y:2,zoom:.72},
+ {name:'Tháp cao ốc',x:24,z:-20,y:15,zoom:.55},
+]);
+export function landscapeDemoState(now=Date.now()){
+ const s=cityDemoState(now);
+ // Separate guest fixture, no modifications to existing city-demo or live player data.
+ s.coins=230000;s.land={left:-45,right:36,top:-42,bottom:36,paid:0};
+ let id=Math.min(...s.decor)-1;
+ const put=(type,x,z,stored=false)=>{const k=id--;s.decor.push(k);s.buildingIds[k]=type;s.positions[k]={x,z,angle:0,stored};s.stats.decor++};
+ for(const [type,x,z] of [
+ ['city-swimming-pool-v1',-12,31],['city-lake-v1',-36,-4],
+ ['city-hill-v1',-34,-22],['city-mountain-v1',-16,-33],['city-forest-v1',-35,17],
+ ['city-school-v1',3,-33],['city-hospital-v1',24,-34]
+ ]){put(type,x,z);put(type,0,0,true)}
  return s;
 }

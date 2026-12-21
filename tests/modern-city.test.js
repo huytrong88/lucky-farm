@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODERN_BUILDINGS,modernBuilding,cityDemoState,cityStreetOverlap,isCityDemo,CITY_DEMO_KEY,VILLA_DEMO_KEY} from '../modern-building-catalog.js';
+import {BASE_CITY_CATALOG,MODERN_BUILDINGS,modernBuilding,cityDemoState,cityStreetOverlap,isCityDemo,CITY_DEMO_KEY,VILLA_DEMO_KEY} from '../modern-building-catalog.js';
 import {planConstructionPurchase,restoreBuildingDefinitions,constructionCount} from '../construction-rules.js';
 import {farmCapacity} from '../quest-rules.js';
 import {EN} from '../farm-i18n.js';
 import {projectFarm} from '../friend-view-rules.js';
 test('all 20 city models are real, bounded GLB 2.0 meshes, localized and purchasable',()=>{
- assert.equal(Object.keys(MODERN_BUILDINGS).length,20);let bytes=0;
+ assert.equal(Object.keys(BASE_CITY_CATALOG).length,20);let bytes=0;
  const ref=cityDemoState(1700000000000),prior=structuredClone(ref);
  const defs=Array.from({length:16},()=>({name:'legacy'}));
  Object.assign(defs,MODERN_BUILDINGS);
- for(const [type,d] of Object.entries(MODERN_BUILDINGS)){
+ for(const [type,d] of Object.entries(BASE_CITY_CATALOG)){
   assert.ok(EN[d.name],d.name);assert.equal(d.model,type);
   const data=readFileSync(new URL('../assets/'+type+'.glb',import.meta.url));bytes+=data.length;
   assert.equal(data.toString('ascii',0,4),'glTF');assert.equal(data.readUInt32LE(4),2);assert.equal(data.readUInt32LE(8),data.length);
@@ -34,7 +34,7 @@ test('city is a separate demo; visual visit contains only placed buildings and p
  assert.equal(v.objects.filter(x=>x.model==='city-road-turn-v1').length,0);
  assert.ok(v.objects.filter(x=>x.model==='city-car-v1').length>=1);
  assert.deepEqual(s,before);
- for(const type of Object.keys(MODERN_BUILDINGS))assert.ok(s.decor.some(i=>s.buildingIds[i]===type&&s.positions[i].stored));
+ for(const type of Object.keys(BASE_CITY_CATALOG))assert.ok(s.decor.some(i=>s.buildingIds[i]===type&&s.positions[i].stored));
 });
 test('new road compatibility is limited to pavement with vehicle or street furniture, no building/plot overlap',()=>{
  for(const type of ['vehicle','streetFurniture']){assert.ok(cityStreetOverlap('street',type));assert.ok(cityStreetOverlap(type,'street'))}

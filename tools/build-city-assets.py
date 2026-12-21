@@ -158,14 +158,15 @@ def highrise():
  m.roof(0,8.85,0,5.7,5.08,'white');m.box(0,9.13,-.75,2.7,.43,1.95,'roof');m.planter(-2.55,2.95,.8);m.planter(2.55,2.95,.8);m.export('city-highrise-v1')
 def tower():
  m=Model();m.base(7.3,7.0);m.box(0,.9,0,6.3,1.40,5.9,'stone');m.front(0,.94,2.99,5.35,1.2,'glassdark',5)
- # stepped glass high-rise, individual floor bands
- for i in range(12):
-  y=2.05+i*.86;w=4.8 if i<7 else 4.0;d=4.35 if i<7 else 3.66
+ # 28 regularly proportioned floors and setback, exactly 2x the original height.
+ # Original 13.92 units; new apex 27.84, footprint unchanged.
+ for i in range(28):
+  y=2.05+i*((25.43-2.05)/27);w=4.8 if i<16 else 4.0;d=4.35 if i<16 else 3.66
   m.box(0,y,0,w,.88,d,'glassdark',.10);m.box(0,y-.41,0,w+.12,.075,d+.12,'white',.012)
   for x in [-w*.32,0,w*.32]:m.box(x,y,d/2+.015,.06,.77,.03,'steel',.005)
   for z in [-d*.32,0,d*.32]:m.box(w/2+.015,y,z,.03,.77,.06,'steel',.005)
   m.box(-w*.27,y+.20,d/2+.030,w*.18,.05,.01,'reflection',.001)
- m.roof(0,12.03,0,4.25,3.93,'roof');m.box(0,12.42,0,2.35,.57,2.30,'white');m.cyl(0,13.24,0,.08,1.18,'metal',8,.035);m.cyl(0,13.84,0,.13,.16,'red')
+ m.roof(0,25.95,0,4.25,3.93,'roof');m.box(0,26.34,0,2.35,.57,2.30,'white');m.cyl(0,27.16,0,.08,1.18,'metal',8,.035);m.cyl(0,27.76,0,.13,.16,'red')
  m.tree(-2.8,2.54,.65);m.tree(2.8,2.54,.65);m.export('city-tower-v1')
 def waterpark():
  m=Model();m.base(11.9,10.4,'pave');m.box(-.5,.24,.45,7.6,.25,6.0,'white');m.box(-.5,.39,.45,7.26,.055,5.66,'water',.015)
