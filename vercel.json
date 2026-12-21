@@ -10,6 +10,11 @@
       "source": "/villa-demo/",
       "destination": "/villa-demo",
       "permanent": false
+    },
+    {
+      "source": "/city-demo/",
+      "destination": "/city-demo",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -19,6 +24,10 @@
     },
     {
       "source": "/villa-demo",
+      "destination": "/game-3d.html"
+    },
+    {
+      "source": "/city-demo",
       "destination": "/game-3d.html"
     }
   ]

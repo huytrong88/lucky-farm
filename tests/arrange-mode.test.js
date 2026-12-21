@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {cityStreetOverlap} from '../modern-building-catalog.js';
 const html=fs.readFileSync(new URL('../game-3d.html',import.meta.url),'utf8');
 const section=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b));
 class V {
@@ -31,7 +32,7 @@ function fixture(){
  const home=obj(10,1.5,1.5),obstacle=obj(11,7.5,7.5),placed=new Map([[10,home],[11,obstacle]]),saves=[],notices=[];
  const material={color:{setHex(v){this.value=v}}};
  const THREE={Vector3:V,Mesh:class{constructor(){this.position=new V();this.scale=new V();this.rotation={};this.material=material}},PlaneGeometry:class{},MeshBasicMaterial:class{},DoubleSide:2};
- const ctx=vm.createContext({game,home,obstacle,placed,layoutObjects:new Map(),beds:[],THREE,document,scene:{add(){}},menu:{hidden:false},arrangeMode:false,arrangeMove:null,storageFailed:false,sessionMismatch:false,journal:null,tractorJob:null,farmJob:null,friendVisitOpen:false,landDraft:null,dragObject:null,dragStart:null,dragOffset:null,editing:null,care:null,tillMode:false,roadBounds:o=>new Box(new V(o.position.x-1,0,o.position.z-1),new V(o.position.x+1,2,o.position.z+1)),ownedCells:()=>new Set(Array.from({length:25},(_,i)=>(i%5)+','+Math.floor(i/5))),snapObject:(o,x,z)=>game.gridEnabled?[Math.floor(x/3)*3+1.5,Math.floor(z/3)*3+1.5]:[x,z],moveLayout:(o,x,z)=>{o.position.x=x;o.position.z=z},persistLayout:(o,homes)=>{game.positions[o.userData.decorId].x=o.position.x;game.positions[o.userData.decorId].z=o.position.z;saves.push({homes,state:structuredClone(game)})},closeObjectPopup(){},closeStatus(){},refreshQuick(){},cancelPlotPlacement(){},updatePreview(){},notice:s=>notices.push(s),commitRoad:(id,x,z)=>{const p=game.positions[id];p.x=Math.floor(x/3)*3+1.5;p.z=Math.floor(z/3)*3+1.5;saves.push(structuredClone(game));return true}});
+ const ctx=vm.createContext({cityStreetOverlap,game,home,obstacle,placed,layoutObjects:new Map(),beds:[],THREE,document,scene:{add(){}},menu:{hidden:false},arrangeMode:false,arrangeMove:null,storageFailed:false,sessionMismatch:false,journal:null,tractorJob:null,farmJob:null,friendVisitOpen:false,landDraft:null,dragObject:null,dragStart:null,dragOffset:null,editing:null,care:null,tillMode:false,roadBounds:o=>new Box(new V(o.position.x-1,0,o.position.z-1),new V(o.position.x+1,2,o.position.z+1)),ownedCells:()=>new Set(Array.from({length:25},(_,i)=>(i%5)+','+Math.floor(i/5))),snapObject:(o,x,z)=>game.gridEnabled?[Math.floor(x/3)*3+1.5,Math.floor(z/3)*3+1.5]:[x,z],moveLayout:(o,x,z)=>{o.position.x=x;o.position.z=z},persistLayout:(o,homes)=>{game.positions[o.userData.decorId].x=o.position.x;game.positions[o.userData.decorId].z=o.position.z;saves.push({homes,state:structuredClone(game)})},closeObjectPopup(){},closeStatus(){},refreshQuick(){},cancelPlotPlacement(){},updatePreview(){},notice:s=>notices.push(s),commitRoad:(id,x,z)=>{const p=game.positions[id];p.x=Math.floor(x/3)*3+1.5;p.z=Math.floor(z/3)*3+1.5;saves.push(structuredClone(game));return true}});
  vm.runInContext(section('function placementConflict','function commitPlacement')+'\n'+section('const arrangeButton=','function itemCanRotate(o)'),ctx);
  const run=s=>vm.runInContext(s,ctx),ghost=()=>run('arrangeGhost');
  return {ctx,run,game,home,obstacle,saves,notices,document,button,ghost};
@@ -84,7 +85,7 @@ test('ordinary mode still supports long press and does not route taps into arran
 test('real persistence updates attached homes before one save, while preserving existing animal and crop data',()=>{
  const game={positions:{2:{x:0,z:0,stored:false,angle:0,treeAt:345},3:{x:1,z:1,home:2,age:987,food:1234}},decor:[2,3],layout:{},plots:[{type:4,at:1234}],coins:10,xp:123};
  const o={userData:{decorId:2},position:{x:6,z:9},rotation:{y:0},visible:true};const saved=[];
- const ctx=vm.createContext({game,o,farmHomePosition:i=>{game.positions[i].x=game.positions[2].x+1;game.positions[i].z=game.positions[2].z+1},save:()=>saved.push(structuredClone(game))});
+ const ctx=vm.createContext({cityStreetOverlap,game,o,farmHomePosition:i=>{game.positions[i].x=game.positions[2].x+1;game.positions[i].z=game.positions[2].z+1},save:()=>saved.push(structuredClone(game))});
  vm.runInContext(section('function persistLayout(o,','let objectPopup=')+'persistLayout(o,true)',ctx);
  assert.equal(saved.length,1);assert.deepEqual(saved[0].positions[3],{x:7,z:10,home:2,age:987,food:1234});assert.equal(saved[0].positions[2].treeAt,345);assert.deepEqual(saved[0].plots,[{type:4,at:1234}]);
 });

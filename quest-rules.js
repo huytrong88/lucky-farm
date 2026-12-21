@@ -97,7 +97,7 @@ export function farmCapacity(state){
    const tree=state.orchardIds?.[id],animal=state.farmIds?.[id],type=state.buildingIds?.[id]??id;
    if(Number.isInteger(tree)&&tree>=0&&tree<5){trees++;continue}
    if(animal!==undefined){if(animal===5||animal===6)buildings++;continue}
-   if((BUILDING_TYPES.has(type)||(id<=-(2**40)&&modernBuilding(type)))&&!state.roadIds?.includes(id)&&state.roadTypes?.[id]===undefined)buildings++;
+   if((BUILDING_TYPES.has(type)||(id<=-(2**40)&&modernBuilding(type)?.kind==='building'))&&!state.roadIds?.includes(id)&&state.roadTypes?.[id]===undefined)buildings++;
  }
  return {xp:state.xp||0,plots,land:area,trees,buildings};
 }
