@@ -1,6 +1,6 @@
 // String catalogue keys live outside the legacy numeric array/road namespace.
 export const MODERN_VILLA_TYPE='modern-villa-v1';
-export const MODERN_BUILDINGS=Object.freeze({
+export const ORIGINAL_CITY_CATALOG=Object.freeze({
  ["modern-villa-v1"]:Object.freeze({name:"Biệt thự hiện đại",model:"modern-villa-v1",cost:850,lv:5,w:6,x:0,z:0,kind:"building"}),
  ["city-single-house-v1"]:Object.freeze({name:"Nhà hiện đại một tầng",model:"city-single-house-v1",cost:450,lv:3,w:5.4,x:0,z:0,kind:"building"}),
  ["city-pool-villa-v1"]:Object.freeze({name:"Biệt thự hồ bơi",model:"city-pool-villa-v1",cost:1450,lv:8,w:8,x:0,z:0,kind:"building"}),
@@ -29,8 +29,27 @@ export const MODERN_BUILDINGS=Object.freeze({
  ["city-school-v1"]:Object.freeze({name:"Trường học",model:"city-school-v1",cost:2600,lv:13,w:12,x:0,z:0,kind:"building"}),
  ["city-hospital-v1"]:Object.freeze({name:"Bệnh viện",model:"city-hospital-v1",cost:4200,lv:17,w:13,x:0,z:0,kind:"building"}),
 });
+export const MOBILITY_NEW_CATALOG=Object.freeze(Object.fromEntries([
+ ['city-football-v1','Sân bóng đá',950,7,9,'recreation'],
+ ['city-stadium-v1','Sân vận động',3200,14,12,'recreation'],
+ ['city-grass-v1','Thảm cỏ',20,3,3,'grass'],
+ ['city-plane-v1','Máy bay',900,12,2.5,'aircraft'],
+ ['city-runway-v1','Đường băng',60,10,3,'runway'],
+ ['city-rail-straight-v1','Đường ray thẳng',45,8,3,'rail'],
+ ['city-rail-turn-v1','Đường ray góc cua',50,8,3,'rail'],
+ ['city-train-v1','Tàu điện',1200,12,2.05,'train'],
+ ['city-person-man-v1','Người đàn ông',80,3,.50,'pedestrian'],
+ ['city-person-woman-v1','Người phụ nữ',80,3,.47,'pedestrian'],
+ ['city-person-child-v1','Trẻ em',70,3,.35,'pedestrian'],
+ ['city-person-dress-v1','Phụ nữ mặc váy',90,3,.49,'pedestrian'],
+ ['city-person-elder-v1','Người cao tuổi',90,3,.49,'pedestrian'],
+].map(([model,name,cost,lv,w,kind])=>[model,Object.freeze({name,model,cost,lv,w,x:0,z:0,kind})])));
+export const MOBILITY_PRICE_FACTOR=1.5;
+export const MOBILITY_CATALOG=Object.freeze(Object.fromEntries(Object.entries({...ORIGINAL_CITY_CATALOG,...MOBILITY_NEW_CATALOG}).map(([type,d])=>[type,Object.freeze({...d,cost:Math.round(d.cost*MOBILITY_PRICE_FACTOR)})])));
+export const MODERN_BUILDINGS=Object.freeze({...ORIGINAL_CITY_CATALOG,...MOBILITY_NEW_CATALOG});
+export const LANDSCAPE_CATALOG=ORIGINAL_CITY_CATALOG;
 export const LANDSCAPE_TYPES=Object.freeze(["city-swimming-pool-v1", "city-lake-v1", "city-hill-v1", "city-mountain-v1", "city-forest-v1", "city-school-v1", "city-hospital-v1"]);
-export const BASE_CITY_CATALOG=Object.freeze(Object.fromEntries(Object.entries(MODERN_BUILDINGS).filter(([type])=>!LANDSCAPE_TYPES.includes(type))));
+export const BASE_CITY_CATALOG=Object.freeze(Object.fromEntries(Object.entries(ORIGINAL_CITY_CATALOG).filter(([type])=>!LANDSCAPE_TYPES.includes(type))));
 export const modernBuilding=type=>typeof type==='string'&&Object.hasOwn(MODERN_BUILDINGS,type)?MODERN_BUILDINGS[type]:null;
 export const VILLA_DEMO_KEY='lucky-farm-modern-villa-demo-v1';
 export const VILLA_DEMO_ROUTE='/villa-demo';
@@ -104,5 +123,45 @@ export function landscapeDemoState(now=Date.now()){
  ['city-hill-v1',-34,-22],['city-mountain-v1',-16,-33],['city-forest-v1',-35,17],
  ['city-school-v1',3,-33],['city-hospital-v1',24,-34]
  ]){put(type,x,z);put(type,0,0,true)}
+ return s;
+}
+
+export const MOBILITY_DEMO_KEY='lucky-farm-modern-mobility-demo-v1';
+export const MOBILITY_DEMO_ROUTE='/mobility-demo';
+export const isMobilityDemo=path=>path===MOBILITY_DEMO_ROUTE||path===MOBILITY_DEMO_ROUTE+'/';
+export const MOBILITY_DISTRICTS=Object.freeze([
+ ...LANDSCAPE_DISTRICTS,
+ {name:'Sân bóng và sân vận động',x:-14,z:43,y:1,zoom:.65},
+ {name:'Đường băng sân bay',x:43.5,z:-1,y:1,zoom:.63},
+ {name:'Tuyến tàu điện',x:42,z:28,y:.5,zoom:.77},
+ {name:'Thảm cỏ và người đi bộ',x:15,z:43,y:0,zoom:1.15},
+ {name:'Đô thị chuyển động',x:4,z:7.5,y:.5,zoom:.78},
+]);
+export function mobilityDemoState(now=Date.now()){
+ const s=landscapeDemoState(now);
+ s.coins=350000;s.land={left:-45,right:60,top:-42,bottom:54,paid:0};
+ let id=Math.min(...s.decor)-1;
+ const put=(type,x,z,angle=0,stored=false)=>{const k=id--;s.decor.push(k);s.buildingIds[k]=type;s.positions[k]={x,z,angle,stored};s.stats.decor++;return k};
+ put('city-football-v1',-26,43);put('city-stadium-v1',-6,43);
+ for(let x=10.5;x<=19.5;x+=3)for(let z=40.5;z<=46.5;z+=3)put('city-grass-v1',x,z);
+ for(let z=-19.5;z<=16.5;z+=3)put('city-runway-v1',43.5,z);
+ put('city-plane-v1',43.5,-10.5);
+ const rail='city-rail-straight-v1',turn='city-rail-turn-v1';
+ // Closed loop: each connection matches both adjoining track tile ports.
+ for(let x=34.5;x<=52.5;x+=3)for(let z=22.5;z<=34.5;z+=3){
+  if(x===34.5&&z===22.5)put(turn,x,z,-Math.PI/2);
+  else if(x===52.5&&z===22.5)put(turn,x,z,Math.PI);
+  else if(x===52.5&&z===34.5)put(turn,x,z,Math.PI/2);
+  else if(x===34.5&&z===34.5)put(turn,x,z,0);
+  else if(z===22.5||z===34.5)put(rail,x,z,Math.PI/2);
+  else if(x===34.5||x===52.5)put(rail,x,z);
+ }
+ put('city-train-v1',43.5,22.5,Math.PI/2);
+ for(const [type,x,z] of [
+ ['city-person-man-v1',12,41],['city-person-woman-v1',16,44],
+ ['city-person-child-v1',19,42],['city-person-dress-v1',-18,41],
+ ['city-person-elder-v1',10,11]
+ ])put(type,x,z);
+ for(const type of Object.keys(MOBILITY_NEW_CATALOG))put(type,0,0,0,true);
  return s;
 }

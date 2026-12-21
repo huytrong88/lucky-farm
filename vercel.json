@@ -20,6 +20,11 @@
       "source": "/landscape-demo/",
       "destination": "/landscape-demo",
       "permanent": false
+    },
+    {
+      "source": "/mobility-demo/",
+      "destination": "/mobility-demo",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -37,6 +42,10 @@
     },
     {
       "source": "/landscape-demo",
+      "destination": "/game-3d.html"
+    },
+    {
+      "source": "/mobility-demo",
       "destination": "/game-3d.html"
     }
   ]

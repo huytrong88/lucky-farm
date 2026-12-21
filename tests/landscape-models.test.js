@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODERN_BUILDINGS,BASE_CITY_CATALOG,LANDSCAPE_TYPES,LANDSCAPE_DEMO_KEY,CITY_DEMO_KEY,VILLA_DEMO_KEY,landscapeDemoState,cityDemoState,isLandscapeDemo,LANDSCAPE_DISTRICTS} from '../modern-building-catalog.js';
+import {MODERN_BUILDINGS,LANDSCAPE_CATALOG,BASE_CITY_CATALOG,LANDSCAPE_TYPES,LANDSCAPE_DEMO_KEY,CITY_DEMO_KEY,VILLA_DEMO_KEY,landscapeDemoState,cityDemoState,isLandscapeDemo,LANDSCAPE_DISTRICTS} from '../modern-building-catalog.js';
 import {planConstructionPurchase,restoreBuildingDefinitions} from '../construction-rules.js';
 import {farmCapacity} from '../quest-rules.js';
 import {projectFarm} from '../friend-view-rules.js';
@@ -19,7 +19,7 @@ test('skyscraper is exactly twice old 13.92 GLB height, unchanged 7.3 x 7 footpr
  assert.equal(MODERN_BUILDINGS['city-tower-v1'].w,8.5);assert.equal(MODERN_BUILDINGS['city-tower-v1'].cost,4800);
 });
 test('all seven new 3D models load as bounded GLB and have distinct names, catalog keys and prices',()=>{
- assert.equal(Object.keys(MODERN_BUILDINGS).length,27);assert.equal(Object.keys(BASE_CITY_CATALOG).length,20);
+ assert.equal(Object.keys(LANDSCAPE_CATALOG).length,27);assert.equal(Object.keys(BASE_CITY_CATALOG).length,20);
  assert.equal(LANDSCAPE_TYPES.length,7);const s=landscapeDemoState(),prior=structuredClone(s);
  for(const type of LANDSCAPE_TYPES){
   const def=MODERN_BUILDINGS[type],{dim,b,j}=model(type);assert.ok(EN[def.name]);assert.ok(dim.every(n=>Number.isFinite(n)&&n>0));assert.ok(b.length<350000);assert.ok(j.materials.length>=3);
