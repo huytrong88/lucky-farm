@@ -1,3 +1,4 @@
+import {modernBuilding} from './modern-building-catalog.js';
 // Convert a saved farm into a strictly visual, bounded snapshot. This function
 // never mutates that save or returns inventory, wallets, credentials or journals.
 import {advanceCropWithRain} from './weather-rules.js';
@@ -99,7 +100,7 @@ export function projectFarm(state,now=Date.now()){
    const k=orchardIds[id];if(!validPos(p))continue;
    entry={kind:'tree',name:TREES[k],model:'orchard-'+k,width:3,tree:k,progress:fraction((now-(Number.isFinite(p.treeAt)?p.treeAt:now))/(6*3600000)),mature:p.mature===true};
   }else{
-   const k=getOwn(buildingIds,id)??id;if(!index(k,BUILDINGS.length))continue;def=BUILDINGS[k];
+   const mapped=getOwn(buildingIds,id),k=mapped??id,modern=id<=-(2**40)?modernBuilding(mapped):null;if(modern)def=[modern.name,modern.model,modern.w,modern.x,modern.z];else{if(!index(k,BUILDINGS.length))continue;def=BUILDINGS[k]}
    position=validPos(p)?p:{x:def[3],z:def[4],angle:0};
    entry={kind:'building',name:def[0],model:def[1],width:def[2]};
   }

@@ -1,3 +1,4 @@
+import {modernBuilding} from './modern-building-catalog.js';
 // Existing static building IDs, road IDs and animal/tree IDs are not migrated.
 // A separate negative ID namespace keeps new buildings individually addressable
 // without changing the length of the original array-based model catalogue.
@@ -18,7 +19,7 @@ export function restoreBuildingDefinitions(state,defs,baseCount){
   for(const [key,type] of Object.entries(state.buildingIds||{})){
     const id=Number(key);
     if(!Number.isSafeInteger(id)||id>FIRST_BUILDING_ID||
-      !Number.isInteger(type)||type<0||type>=baseCount||!defs[type]||defs[id])continue;
+      !((Number.isInteger(type)&&type>=0&&type<baseCount)||modernBuilding(type))||!defs[type]||defs[id])continue;
     defs[id]={...defs[type],buildingType:type};
   }
 }
@@ -30,7 +31,7 @@ export function constructionCount(state,defs,baseCount,type){
 export function planConstructionPurchase(state,{def,type,baseCount,road=false},n){
   if(!Number.isSafeInteger(n)||n<1||n>MAX_CONSTRUCTION_ORDER)return {error:'Số lượng không hợp lệ'};
   if(!def||!Number.isSafeInteger(def.cost)||def.cost<=0||
-    !Number.isInteger(type)||type<0||(!road&&type>=baseCount))return {error:'Công trình không hợp lệ'};
+    !((Number.isInteger(type)&&type>=0&&(road||type<baseCount))||(!road&&modernBuilding(type)&&def.model===modernBuilding(type).model)))return {error:'Công trình không hợp lệ'};
   const total=bulkPrice(n,def.cost);
   if(!Number.isSafeInteger(state.coins)||state.coins<total)return {error:'Không đủ xu'};
 

@@ -1,5 +1,9 @@
 // UI-only Vietnamese → English catalog. Never translate save keys, IDs, user names, or game rules.
 export const EN=Object.freeze({
+ "Biệt thự hiện đại": "Modern villa",
+ "Nông trại thử nghiệm": "Demo farm",
+ "Bản thử nghiệm không sử dụng tài khoản thật": "Demo — real accounts are disabled",
+ "Chỉ có trong bản thử nghiệm": "Demo only",
  "Đã có nông trại Web?": "Already have a Web farm?",
  "Tạo mã liên kết trên bản Web trước lần đăng nhập Pi đầu tiên. Hai nông trại hiện có không được gộp.": "Create a pairing code on the Web version before your first Pi sign-in. Two existing farms cannot be merged.",
  "Mã liên kết": "Pairing code",

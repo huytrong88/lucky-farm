@@ -5,11 +5,20 @@
       "source": "/",
       "destination": "/game-3d.html",
       "permanent": false
+    },
+    {
+      "source": "/villa-demo/",
+      "destination": "/villa-demo",
+      "permanent": false
     }
   ],
   "rewrites": [
     {
       "source": "/pi",
+      "destination": "/game-3d.html"
+    },
+    {
+      "source": "/villa-demo",
       "destination": "/game-3d.html"
     }
   ]
