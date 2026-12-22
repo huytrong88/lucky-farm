@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {storedPlotIds} from '../farm-rules.js';
+import {URBAN_CATALOG} from '../urban-city-catalog.js';
+import {constructionType} from '../construction-rules.js';
 const html=fs.readFileSync(new URL('../game-3d.html',import.meta.url),'utf8');
 const part=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b));
 const orchard=part('const orchard=','game.orchardIds=');
@@ -21,7 +23,7 @@ function setup(){
  const game={coins:10000,seeds:[7],supplies:[],bucket:1,feedStock:[],decor:[-1,-2,-3,-4,-5,10],orchardIds:{'-1':0,'-2':0,'-3':1,'-4':2,'-5':3},positions:{'-1':{stored:true,x:0,z:0},'-2':{stored:true},'-3':{stored:false,x:4,z:8,treeAt:42},'-4':{stored:true},'-5':{stored:false,x:2,z:3},10:{stored:true}},plots:Array(9).fill(null),layout:{},fruitStock:[2,3,4,5,6],xp:3500};
  const seeds=element(),tools=element(),grow=element(),decor={},notices=[],selected=[],catalogs=[];let saves=0,lv=12;
  const document={createElement:element,querySelector:s=>s==='#quickSeeds'?seeds:s==='#quickTools'?tools:s==='#quickSeeds .quickscroll'?seeds.querySelector('.quickscroll'):grow};
- const ctx=vm.createContext({villaDemoMode:false,cityDemoMode:false,game,decor,document,crops:[{name:'Ngô',model:'corn'}],supplies:[],farmKinds:[],unlock:[1],chosen:0,editing:null,tillMode:false,care:null,plotPlacement:false,storedPlotIds,level:()=>lv,
+ const ctx=vm.createContext({villaDemoMode:false,cityDemoMode:false,cityShopEnabled:true,demoCatalog:URBAN_CATALOG,constructionType,roadBase:16,game,decor,document,crops:[{name:'Ngô',model:'corn'}],supplies:[],farmKinds:[],unlock:[1],chosen:0,editing:null,tillMode:false,care:null,plotPlacement:false,storedPlotIds,level:()=>lv,
  notice:s=>notices.push(s),cancelPlotPlacement(){},collectRain(){},beginPlotPlacement(){},roadDef:k=>({name:'Đường '+k,model:'road'}),roadStored:()=>[],thumbnail:(m,i)=>m||i,bindQuickDrag(){},
  editDecor:id=>{selected.push(id);ctx.editing=id;vm.runInContext('refreshQuick()',ctx)},save(){saves++;vm.runInContext('refreshQuick()',ctx)},keepScroll:fn=>fn(),catalog:(title,tab,tabs,rows)=>catalogs.push(rows),shopTabs:[]});
  vm.runInContext(orchard+treeDef+treeHelpers+'for(const [i,k] of Object.entries(game.orchardIds))decor[i]=treeDef(k);'+quick+buy,ctx);
