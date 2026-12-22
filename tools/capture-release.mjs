@@ -6,7 +6,9 @@ import {resolve,extname} from 'node:path';
 import assert from 'node:assert/strict';
 import {urbanDemoState,URBAN_CATALOG} from '../urban-city-catalog.js';
 const root=process.cwd(),account={id:'a'.repeat(64),provider:'password',name:'release-test'};
-const original=urbanDemoState(Date.now());let cloud={accountId:account.id,state:structuredClone(original),rev:7,giftNet:0},writes=0;
+// The demo factory predates the orchard/farm migrations. Represent a current
+// production save, not a legacy farm that legitimately receives migration refunds.
+const original=urbanDemoState(Date.now());Object.assign(original,{orchardV1:true,farmV1:true,retiredFarmDecorV1:true});original.seeds[9]=0;original.stock[9]=0;let cloud={accountId:account.id,state:structuredClone(original),rev:7,giftNet:0},writes=0;
 const types={'.js':'application/javascript','.mjs':'application/javascript','.html':'text/html; charset=utf-8','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.css':'text/css'};
 const entry='const mobility=urbanRuntimeEnabled?createUrbanRuntime(THREE,{scene,cache,selectables,statusElement:urbanStatus}):mobilityDemoMode?createMobilityRuntime(THREE):null;';
 const server=createServer(async(req,res)=>{
