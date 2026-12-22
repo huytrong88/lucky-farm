@@ -297,6 +297,7 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
  }
  function hud(now){
   if(!statusElement||now-lastHud<300)return;lastHud=now;
+  if(!vehicles.size&&!people.size){statusElement.textContent='';return}
   const count=family=>[...vehicles.values()].filter(v=>v.spec.family===family).length;
   function transitLabel(family,label){
    const list=[...vehicles.values()].filter(v=>v.spec.family===family),waiting=list.find(v=>v.state.wait>0),pass=list.reduce((n,v)=>n+v.passengers.filter(id=>people.get(id)?.mode==='seated').length,0);
@@ -309,7 +310,11 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
  }
  function update(ctx){
   const now=ctx.now,dt=last===null?0:Math.min(.14,Math.max(0,(now-last)/1000));last=now;
-  if(now-lastScan>550){scan(ctx);lastScan=now}
+  if(now-lastScan>550){
+   if(items.length||Object.entries(ctx.game.buildingIds||{}).some(([id,t])=>ctx.placed.has(Number(id))&&(VEHICLE_SPEC[t]||isPedestrian(t)||t==='city-traffic-light-v1')))scan(ctx);
+   lastScan=now;
+  }
+  if(!items.length){if(statusElement?.textContent)statusElement.textContent='';return}
   if(ctx.paused){
    for(const a of items){const r=getMobilityRig(a.root);if(r&&(r.vehicle||r.human))reset(r,a.root)}return;
   }

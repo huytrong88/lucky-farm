@@ -35,7 +35,7 @@ test('Redis atomic transfers, receipts and save races',async t=>{
   await assert.rejects(sendGift(redis,a,tx(2,100,-100,'alice')),{status:400});
   await assert.rejects(sendGift(redis,a,tx(2,100,-100,'missing')),{status:404});
   const stale={rev:2,state:state(5999),writeId:'save-1',writeHash:'h1'};
-  const cas=(id,rev,s,schema='')=>redis(['EVAL',STATE_CAS,'2',sk(id),netKey(id),String(rev),JSON.stringify(s),s.writeId,s.writeHash,schema]);
+  const cas=(id,rev,s,schema='',world='')=>redis(['EVAL',STATE_CAS,'2',sk(id),netKey(id),String(rev),JSON.stringify(s),s.writeId,s.writeHash,schema,world]);
   assert.equal(await cas(a.id,1,stale),-3);
   const adjusted={...stale,state:withGiftNet(stale.state,-100)};assert.equal(await cas(a.id,1,adjusted),2);assert.equal(await cas(a.id,1,adjusted),2);
   assert.equal((await readGiftState(redis,a.id)).state.coins,5899);
@@ -49,6 +49,11 @@ test('Redis atomic transfers, receipts and save races',async t=>{
   assert.equal(await cas(a.id,3,full,'2'),4);
   assert.equal(await cas(a.id,4,{...legacy,rev:5}),-4);
   assert.equal((await readGiftState(redis,a.id)).state.plots.length,18);
+  const urban={rev:5,state:{...full.state,worldSchemaV3:true,buildingIds:{'-1099511627776':'city-plane-v1'}},writeId:'world-save-1',writeHash:'wh1'};
+  assert.equal(await cas(a.id,4,urban,'2','3'),5);
+  assert.equal(await cas(a.id,5,{...legacy,rev:6},'2'),-5);
+  assert.deepEqual((await readGiftState(redis,a.id)).state,urban.state);
+  assert.equal(await cas(a.id,5,{...urban,rev:6,writeId:'world-save-2',writeHash:'wh2'},'2','3'),6);
 
   await reset();
   await redis(['SET',sk(a.id),JSON.stringify(snap(50))]);await assert.rejects(sendGift(redis,a,tx(1)),{status:400});assert.equal((await readGiftState(redis,b.id)).state.coins,100);

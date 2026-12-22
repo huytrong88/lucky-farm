@@ -46,6 +46,7 @@ export function planConstructionPurchase(state,{def,type,baseCount,road=false},n
     draft.roadTypes={...(state.roadTypes||{})};
   }else{
     draft.buildingIds={...(state.buildingIds||{})};
+    if(modernBuilding(type))draft.worldSchemaV3=true;
     draft.xp=state.xp+10*n;
   }
   let next=road?draft.roadIds.reduce((max,id)=>Math.max(max,id),baseCount-1)+1:FIRST_BUILDING_ID;

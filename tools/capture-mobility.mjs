@@ -58,14 +58,14 @@ try{
  assert.match(await grass.innerText(),/30 xu/);
  await grass.locator('input').scrollIntoViewIfNeeded();await grass.locator('input').fill('2');await grass.getByRole('button',{name:'Mua',exact:true}).click();
  const key='lucky-farm-modern-mobility-demo-v1';
- await page.waitForFunction(k=>{const s=JSON.parse(localStorage.getItem(k));return Object.values(s.buildingIds).filter(v=>v==='city-grass-v1').length===15},key);
+ await page.waitForFunction(k=>{const s=JSON.parse(localStorage.getItem(k+':world-v3')||localStorage.getItem(k));return Object.values(s.buildingIds).filter(v=>v==='city-grass-v1').length===15},key);
  await page.locator('#menu .menuHead button').click();
  await page.locator('#cityDistrict').selectOption('16');
  const slot=page.locator('#quickSeeds [data-citytype="city-grass-v1"]');
  await slot.scrollIntoViewIfNeeded();await slot.click();
  const [x,z]=await page.evaluate(()=>window.__mobilityScreen(16.5,49.5));
  await page.mouse.click(x,z);await page.waitForTimeout(500);
- const count=await page.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));return Object.keys(s.buildingIds).filter(id=>s.buildingIds[id]==='city-grass-v1'&&!s.positions[id].stored).length},key);
+ const count=await page.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k+':world-v3')||localStorage.getItem(k));return Object.keys(s.buildingIds).filter(id=>s.buildingIds[id]==='city-grass-v1'&&!s.positions[id].stored).length},key);
  assert.equal(count,13,'grass tile should place on modular grid');
  await page.reload();await page.locator('#loading').waitFor({state:'hidden',timeout:180000});
  assert.equal(await page.evaluate(keys=>keys.every(k=>JSON.parse(localStorage.getItem(k)).sentinel===k),oldKeys),true);

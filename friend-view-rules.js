@@ -62,8 +62,8 @@ export function projectFarm(state,now=Date.now()){
  if(!state||!Array.isArray(state.plots))throw Error('Nông trại chưa có dữ liệu');
  const layout=safeObject(state.layout),positions=safeObject(state.positions),tilled=safeObject(state.tilled),
   farmIds=safeObject(state.farmIds),orchardIds=safeObject(state.orchardIds),buildingIds=safeObject(state.buildingIds),roadTypes=safeObject(state.roadTypes);
- const plots=[];
- for(let i=0;i<Math.min(117,state.plots.length);i++){
+ const plots=[];let truncated=false;
+ for(let i=0;i<state.plots.length;i++){
   const pos=getOwn(layout,'plot-'+i);if(pos?.stored)continue;
   const p=state.plots[i],def=CROPS[p?.type],position=validPos(pos)?pos:{x:-7.5+Math.floor(i/3)*3,z:-1.5+i%3*3,angle:0};
   let crop=null;
@@ -71,6 +71,7 @@ export function projectFarm(state,now=Date.now()){
    const d=Number.isFinite(p.duration)&&p.duration>0?clamp(p.duration,1000,7*86400000):def[2];
    crop={type:p.type,name:def[0],progress:cropFraction(p,now,d,state.events?.rainSince)};
   }
+  if(plots.length>=MAX_OBJECTS){truncated=true;break}
   if(validPos(position))plots.push({x:position.x,z:position.z,angle:angle(position.angle),tilled:tilled[i]===true,crop});
  }
  const ids=[...new Set((Array.isArray(state.decor)?state.decor:[]).filter(Number.isSafeInteger))];
@@ -78,7 +79,7 @@ export function projectFarm(state,now=Date.now()){
  const roads=new Set(),homes=new Map();
  for(const id of ids){const p=getOwn(positions,id);if(!p||p.stored||!validPos(p))continue;if(roadIds.has(id))roads.add(roadKey(p.x,p.z))}
  for(const id of ids){const p=getOwn(positions,id);if(!p||!Number.isSafeInteger(p.home))continue;const a=homes.get(p.home)||[];a.push(id);homes.set(p.home,a)}
- const objects=[];let truncated=state.plots.length>117;
+ const objects=[];
  for(const id of ids){
   const p=getOwn(positions,id);if(p?.stored)continue;
   let def,entry,position=p;
@@ -108,5 +109,5 @@ export function projectFarm(state,now=Date.now()){
   if(objects.length>=MAX_OBJECTS){truncated=true;break}
   objects.push({...entry,x:position.x,z:position.z,angle:entry.angle??angle(position.angle)});
  }
- return {version:VISIT_VERSION,land:landCells(state.land),plots,objects,truncated};
+ return {version:VISIT_VERSION,land:landCells(state.land),plots,objects,truncated:truncated||Array.isArray(state.land?.cells)&&state.land.cells.length>MAX_CELLS};
 }
