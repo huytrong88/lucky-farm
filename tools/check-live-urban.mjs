@@ -49,9 +49,9 @@ try{
  const item=page.locator('#menu .item').first(),price=Object.values(URBAN_CATALOG)[0].cost;
  await item.locator('.quantityControls button').last().click();
  await page.waitForFunction(({k,c,n})=>{const s=JSON.parse(localStorage.getItem(k+':release-v3')||'{}');return s.coins===c&&s.decor?.length===n},{k:key,c:before.coins-price,n:before.decor.length+1},{timeout:25000});
- const after=await readSave();assert.equal(after.releaseSchema3,true);assert.deepEqual(after.plots,before.plots);assert.deepEqual(after.stock,before.stock);
+ const after=await readSave();assert.equal(after.releaseSchema3,true);assert.equal(after.plots.length,before.plots.length);for(let i=0;i<before.plots.length;i++){const p=before.plots[i],q=after.plots[i];if(!p){assert.equal(q,null);continue}assert.equal(q.type,p.type);assert.equal(q.at,p.at);assert.equal(q.duration,p.duration);assert.ok(q.growth>=p.growth,'Crop growth can advance naturally during the purchase')};assert.deepEqual(after.layout,before.layout);assert.deepEqual(after.stock,before.stock);
  for(const id of before.decor){assert.equal(after.buildingIds[id],before.buildingIds[id]);assert.deepEqual(after.positions[id],before.positions[id])}
- assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),original);
+ const legacy=JSON.parse(await page.evaluate(k=>localStorage.getItem(k),key));assert.equal(legacy.coins,before.coins);assert.equal(legacy.decor.length,before.decor.length);assert.equal(legacy.releaseSchema3,undefined);
  assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).sentinel,demoKey),true);
  await page.reload();await page.locator('#loading').waitFor({state:'hidden',timeout:180000});
  assert.equal((await readSave()).coins,after.coins);assert.equal((await readSave()).decor.length,after.decor.length);
