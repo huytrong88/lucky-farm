@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PLOT_PRICE,plotQuota,plotQuote,affordablePlots,planPlotPurchase,validPlotCount,hasVariablePlots,plotRead,plotWrite,plotStorageKey} from '../plot-rules.js';
+import {PLOT_PRICE,plotQuota,plotQuote,affordablePlots,planPlotPurchase,validPlotCount,hasVariablePlots,plotRead,plotWrite,plotStorageKey,releaseStorageKey} from '../plot-rules.js';
 import {storedPlotIds} from '../farm-rules.js';
 import {reconcile} from '../sync-core.js';
 const original=()=>({coins:100000,xp:1234,plots:[{type:1,at:123},...Array(8).fill(null)],layout:{'plot-0':{x:1.5,z:7.5,angle:1,stored:false}},stock:[1,2,3,4,5],decor:[42],positions:{42:{x:10,z:12}},giftNet:-200});
@@ -41,12 +41,12 @@ test('versioned guest snapshot safe from previous client overwriting legacy key'
   const old=original(),next=planPlotPurchase(old,3,3).state;
   const storage=new Map([['farm',old]]),get=k=>storage.get(k)??null,put=(k,v)=>{storage.set(k,structuredClone(v));return true};
   assert.equal(plotWrite('farm',next,get,put,hasVariablePlots),true);
-  assert.deepEqual(get('farm'),old);put('farm',{...old,coins:42});
+  assert.deepEqual(get('farm'),old);put('farm',{...old,coins:42});put(plotStorageKey('farm'),{...old,coins:43});
   assert.deepEqual(plotRead('farm',get,validPlotCount),next);
   assert.equal(plotWrite('farm',{...next,coins:5},get,()=>false,hasVariablePlots),false);
   assert.deepEqual(plotRead('farm',get,validPlotCount),next);
   // Explicit restore can use previous state without switching back to old client's key.
-  plotWrite('farm',old,get,put,hasVariablePlots);assert.deepEqual(get(plotStorageKey('farm')),old);
+  plotWrite('farm',old,get,put,hasVariablePlots);assert.deepEqual(get(releaseStorageKey('farm')),old);
 });
 test('partial plot account journal remains separate, sync retains dirty local progress',()=>{
   const old=original(),next=planPlotPurchase(old,3,1).state;

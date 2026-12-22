@@ -6,7 +6,7 @@ import {resolve,join,extname} from 'node:path';
 import assert from 'node:assert/strict';
 const root=process.cwd(),dir=resolve('urban-captures');await mkdir(dir,{recursive:true});
 const types={'.js':'application/javascript','.mjs':'application/javascript','.html':'text/html; charset=utf-8','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.css':'text/css'};
-const entry='const mobility=urbanDemoMode?createUrbanRuntime(THREE,{scene,cache,selectables,statusElement:urbanStatus}):mobilityDemoMode?createMobilityRuntime(THREE):null;';
+const entry='const mobility=urbanEnabled?createUrbanRuntime(THREE,{scene,cache,selectables,statusElement:urbanStatus}):mobilityDemoMode?createMobilityRuntime(THREE):null;';
 const server=createServer(async(req,res)=>{
  try{
   const path=new URL(req.url,'http://localhost').pathname;
@@ -82,12 +82,12 @@ try{
  const arrived=(await get()).vehicles.find(v=>v.type==='city-plane-v1');assert.ok(arrived.flight.altitude<.2);assert.ok(arrived.wait>0);
  await capture('10-plane-return-gate');
  // Verify actual upgrade menu quotes and persist two plots at 40 xu each.
- const readSave=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k+':plots-v2')||localStorage.getItem(k)),key);
+ const readSave=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k+':release-v3')||localStorage.getItem(k+':plots-v2')||localStorage.getItem(k)),key);
  const prev=await readSave();
  await page.locator('#level').click();const plots=page.locator('#menu .item').nth(0);
  assert.match(await plots.innerText(),/40 xu/);const qty=plots.locator('input');await qty.fill('2');await qty.blur();assert.match(await plots.innerText(),/80 xu/);
  await plots.locator('.quantityControls button').last().click();
- await page.waitForFunction(({k,n,c})=>{const s=JSON.parse(localStorage.getItem(k+':plots-v2')||localStorage.getItem(k));return s.plots.length===n&&s.coins===c},{k:key,n:prev.plots.length+2,c:prev.coins-80},{timeout:20000});
+ await page.waitForFunction(({k,n,c})=>{const s=JSON.parse(localStorage.getItem(k+':release-v3')||localStorage.getItem(k+':plots-v2')||localStorage.getItem(k));return s.plots.length===n&&s.coins===c},{k:key,n:prev.plots.length+2,c:prev.coins-80},{timeout:20000});
  await page.locator('#menu .menuHead button').click();
  // Purchase one adjacent eastern cell at 50 xu; saved bounds grow, not just balance.
  await page.locator('#level').click();const land=page.locator('#menu .item').nth(1);assert.match(await land.innerText(),/50 xu/);
@@ -96,7 +96,7 @@ try{
  await page.mouse.click(...landPoint);await page.locator('#landFinish').waitFor({state:'visible'});
  assert.equal(await page.locator('#landFinish').isEnabled(),true);
  page.once('dialog',d=>d.accept());await page.locator('#landFinish').click();
- await page.waitForFunction(({k,c})=>{const s=JSON.parse(localStorage.getItem(k+':plots-v2')||localStorage.getItem(k));return s.land.cells.includes('22,-4')&&s.land.right===69&&s.coins===c},{k:key,c:prev.coins-130},{timeout:20000});
+ await page.waitForFunction(({k,c})=>{const s=JSON.parse(localStorage.getItem(k+':release-v3')||localStorage.getItem(k+':plots-v2')||localStorage.getItem(k));return s.land.cells.includes('22,-4')&&s.land.right===69&&s.coins===c},{k:key,c:prev.coins-130},{timeout:20000});
  await capture('11-expansion-purchase');
  assert.equal(await page.evaluate(keys=>keys.every(k=>JSON.parse(localStorage.getItem(k)).sentinel===k),old),true);
  assert.equal(accountCalls,0);assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);

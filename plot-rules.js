@@ -26,16 +26,20 @@ export function planPlotPurchase(game,level,n){
   if(Object.hasOwn(layout,key))return {error:'Trùng mã ô ruộng; không ghi đè dữ liệu'};
   plots.push(null);layout[key]={x:0,z:0,angle:0,stored:true};ids.push(k);
  }
- const state={...game,plots,layout,coins:game.coins-cost,plotSlotsV2:true};
+ const state={...game,plots,layout,coins:game.coins-cost,plotSlotsV2:true,releaseSchema3:true};
  if(JSON.stringify(state).length>SAVE_BUDGET)return {error:'Kho dữ liệu đã gần đầy'};
  return {state,ids,cost};
 }
 // Keep an isolated journal once variable plots are used. Previous clients
 // can still write their legacy key, but cannot erase the new local snapshot.
 export const plotStorageKey=k=>k+':plots-v2';
+export const releaseStorageKey=k=>k+':release-v3';
+export const requiresRelease=s=>s?.releaseSchema3===true;
 export function plotRead(k,get,valid){
+  const release=get(releaseStorageKey(k));if(valid(release))return release;
   const newer=get(plotStorageKey(k));return valid(newer)?newer:get(k);
 }
 export function plotWrite(k,value,get,put,hasV2){
+  if(requiresRelease(value?.state||value)||get(releaseStorageKey(k))!==null)return put(releaseStorageKey(k),value);
   return put(hasV2(value)||get(plotStorageKey(k))!==null?plotStorageKey(k):k,value);
 }

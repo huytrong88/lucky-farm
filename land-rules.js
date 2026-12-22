@@ -16,7 +16,7 @@ export function planLandPurchase(game,owned,selected){
  if(reached.size!==before.size+n)return {error:'Ô mở rộng phải liền kề đất đã sở hữu'};
  const paid=Number.isSafeInteger(game.land.paid)&&game.land.paid>=0?game.land.paid:0;
  if(!Number.isSafeInteger(paid+n))return {error:'Dữ liệu đất không hợp lệ'};
- const state={...game,coins:game.coins-cost,land:{...game.land,...landBounds(reached),paid:paid+n,cells:[...reached]}};
+ const state={...game,releaseSchema3:true,coins:game.coins-cost,land:{...game.land,...landBounds(reached),paid:paid+n,cells:[...reached]}};
  if(JSON.stringify(state).length>SAVE_BUDGET)return {error:'Kho dữ liệu đã gần đầy'};
  return {state,cost,count:n};
 }
