@@ -32,8 +32,8 @@ export function animalCareError(p,kind,tool,quantity,now,ready){
 export const gridCenter=x=>Math.floor(x/3)*3+1.5;
 export function storedPlotIds(plots,layout){return plots.flatMap((_,i)=>layout['plot-'+i]?.stored?[i]:[])}
 export function buyPlotPack(game,price){
-  if(!Number.isSafeInteger(price)||price<0||game.coins<price||game.plots.length+9>117)return [];
-  const ids=[];game.coins-=price;
+  if(!Number.isSafeInteger(price)||price<0||game.coins<price)return [];
+  const ids=[];game.coins-=price;game.plotSlotsV2=true;
   for(let n=0;n<9;n++){const k=game.plots.length;game.plots.push(null);game.layout['plot-'+k]={x:0,z:0,angle:0,stored:true};ids.push(k)}
   return ids;
 }

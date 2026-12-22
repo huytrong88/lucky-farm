@@ -60,6 +60,11 @@ try{
  await page.locator('#cityDistrict').selectOption('5');await waitTime(36);
  snap=await get();train=snap.vehicles.find(v=>v.type==='city-train-v1');assert.ok(train.arrival>=2,'Train has reached next platform');
  await capture('08-train-second-stop');
+ // Verify the actual animated aircraft, not only the pure flight controller.
+ await page.locator('#cityDistrict').selectOption('0');
+ await page.waitForFunction(()=>window.__urban().vehicles.some(v=>v.type==='city-plane-v1'&&v.flight?.phase==='airborne'&&v.flight.altitude>15),null,{timeout:210000});
+ const flying=(await get()).vehicles.find(v=>v.type==='city-plane-v1');assert.ok(flying.pose.y>15);assert.ok(flying.passengers.some(p=>p.mode==='seated'));
+ await capture('09-flight-around-city');
  // Test the actual UI: choose one person from stock, place into an existing pool.
  await page.locator('#shop').click();assert.equal(await page.locator('#menu .item').count(),43);
  await page.locator('#menu .menuHead button').click();await page.locator('#cityDistrict').selectOption('4');
@@ -71,7 +76,29 @@ try{
  await page.waitForFunction(k=>{const s=JSON.parse(localStorage.getItem(k)||'{}');return Object.keys(s.buildingIds||{}).some(id=>s.buildingIds[id]==='city-person-man-v1'&&!s.positions[id].stored&&Math.abs(s.positions[id].x-3.05)<.25&&Math.abs(s.positions[id].z-27.55)<.25)},key,{timeout:20000});
  await page.waitForFunction(n=>window.__urban().people.length===n,first.people.length+1,{timeout:20000});
  assert.equal((await get()).people.filter(p=>p.mode==='swim').length,first.people.filter(p=>p.mode==='swim').length+1);
+ // Complete a real flight before modifying the airport/land.
+ await page.locator('#cityDistrict').selectOption('6');
+ await page.waitForFunction(()=>window.__urban().vehicles.some(v=>v.type==='city-plane-v1'&&v.flight?.flights>=1&&v.flight.phase==='boarding'),null,{timeout:270000});
+ const arrived=(await get()).vehicles.find(v=>v.type==='city-plane-v1');assert.ok(arrived.flight.altitude<.2);assert.ok(arrived.wait>0);
+ await capture('10-plane-return-gate');
+ // Verify actual upgrade menu quotes and persist two plots at 40 xu each.
+ const readSave=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k+':plots-v2')||localStorage.getItem(k)),key);
+ const prev=await readSave();
+ await page.locator('#level').click();const plots=page.locator('#menu .item').nth(0);
+ assert.match(await plots.innerText(),/40 xu/);const qty=plots.locator('input');await qty.fill('2');await qty.blur();assert.match(await plots.innerText(),/80 xu/);
+ await plots.locator('.quantityControls button').last().click();
+ await page.waitForFunction(({k,n,c})=>{const s=JSON.parse(localStorage.getItem(k+':plots-v2')||localStorage.getItem(k));return s.plots.length===n&&s.coins===c},{k:key,n:prev.plots.length+2,c:prev.coins-80},{timeout:20000});
+ await page.locator('#menu .menuHead button').click();
+ // Purchase one adjacent eastern cell at 50 xu; saved bounds grow, not just balance.
+ await page.locator('#level').click();const land=page.locator('#menu .item').nth(1);assert.match(await land.innerText(),/50 xu/);
+ await land.locator('.quantityControls button').last().click();
+ const landPoint=await page.evaluate(()=>window.__urbanScreen(67.5,-10.5));
+ await page.mouse.click(...landPoint);await page.locator('#landFinish').waitFor({state:'visible'});
+ assert.equal(await page.locator('#landFinish').isEnabled(),true);
+ page.once('dialog',d=>d.accept());await page.locator('#landFinish').click();
+ await page.waitForFunction(({k,c})=>{const s=JSON.parse(localStorage.getItem(k+':plots-v2')||localStorage.getItem(k));return s.land.cells.includes('22,-4')&&s.land.right===69&&s.coins===c},{k:key,c:prev.coins-130},{timeout:20000});
+ await capture('11-expansion-purchase');
  assert.equal(await page.evaluate(keys=>keys.every(k=>JSON.parse(localStorage.getItem(k)).sentinel===k),old),true);
  assert.equal(accountCalls,0);assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);
- console.log('LIVE URBAN SIMULATION: 3 independently tracked coaches; road traffic, bus/train/air boarding and seated passengers, football kicks, swimming, sidewalks, other guest saves untouched; pool placement verified');
+ console.log('LIVE URBAN SIMULATION: 3 independently tracked coaches; road traffic, bus/train/air boarding and seated passengers, football kicks, swimming, sidewalks, other guest saves untouched; pool placement, flight altitude/return, plot and land purchases verified');
 }finally{await browser.close();server.close()}

@@ -1,3 +1,4 @@
+import {flightFrame,makeFlightBays,makeFlightPlan,makeFlightState,stepFlight,nextAirClearance} from './urban-flight-rules.js';
 import {getMobilityRig,light,mobilityBounds} from './mobility-view.js';
 import {routeFamily,isPedestrian,walkable,chooseWalkTarget} from './mobility-rules.js';
 import {buildTransportGraph,travelPath,samplePath,nearestDistance,trainCoaches,VEHICLE_SPEC,STOP_FAMILY,stopMarkers,junctionMarkers,intersectionPhase,makeVehicleState,stepVehicle,trafficClear,pedestrianClear,contextAt,zoneTarget,insideZone,toWorld,toLocal,boardSeat} from './urban-life-rules.js';
@@ -33,7 +34,7 @@ function makeFootBall(THREE,scene){
 }
 export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}){
  let last=null,lastScan=-Infinity,lastHud=-Infinity,elapsed=0,graph=new Map(),signature='',infrastructure='',items=[],owned=new Set(),obstacles=[];
- const vehicles=new Map(),people=new Map(),balls=new Map();
+ const vehicles=new Map(),people=new Map(),balls=new Map();let lastFlightId=null;
  const scratch=new THREE.Vector3(),inverse=new THREE.Quaternion();
  const trainGroups=new WeakMap();
  function reset(r,root){
@@ -47,7 +48,7 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
   const g=options.group||r.visual;
   inverse.copy(root.quaternion).invert();
   scratch.set(p.x-anchor.x,options.lift||0,p.z-anchor.z).applyQuaternion(inverse).divide(root.scale);
-  g.position.copy(scratch);g.rotation.order='YXZ';g.rotation.set(options.tilt||0,p.angle-(anchor.angle||0),0);g.scale.setScalar(options.scale||1);
+  g.position.copy(scratch);g.rotation.order='YXZ';g.rotation.set(options.tilt||0,p.angle-(anchor.angle||0),options.bank||0);g.scale.setScalar(options.scale||1);
   if(!r.human)return;
   rigVisible(r,options.visible!==false);
   const swing=options.step||0;
@@ -83,13 +84,13 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
   const statics=new Set([...ctx.layoutObjects.values(),...ctx.beds.map(b=>b.soil),...ctx.placed.values()]);
   for(const o of statics){
    if(!o?.visible||!o.parent||getMobilityRig(o)?.vehicle||getMobilityRig(o)?.human||['street','grass'].includes(o.userData.cityKind)||o.userData.roadFootprint)continue;
-   const b=mobilityBounds(o)||new THREE.Box3().setFromObject(o);if(!b.isEmpty())obstacles.push({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z});
+   const b=mobilityBounds(o)||new THREE.Box3().setFromObject(o);if(!b.isEmpty())obstacles.push({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z,maxY:b.max.y});
   }
   // Rebuild only on a genuine placement/rotation/removal, not per animation frame.
   // Restore rendered layout anchors before routing against newly edited streets.
   for(const p of items){const r=getMobilityRig(p.root);if(r&&(r.human||r.vehicle))reset(r,p.root)}
   for(const b of balls.values())scene.remove(b.mesh);balls.clear();vehicles.clear();people.clear();
-  const signals=items.filter(p=>p.type==='city-traffic-light-v1');
+  const signals=items.filter(p=>p.type==='city-traffic-light-v1'),airGroups=new Map();lastFlightId=null;
   for(const a of items){
    const spec=VEHICLE_SPEC[a.type],rig=getMobilityRig(a.root);
    if(!spec||!rig)continue;
@@ -97,8 +98,16 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
    const path=travelPath(graph,spec.family,a,{seed:Math.abs(a.id)%97});
    if(!path){reset(rig,a.root);continue}
    const stops=stopMarkers(path,items),junctions=spec.family==='road'?junctionMarkers(path,graph,signals):[];
+   if(spec.family==='runway'){if(!flightFrame(path,a)){reset(rig,a.root);continue}const key=path.markers.map(m=>m.key).sort().join('|');if(!airGroups.has(key))airGroups.set(key,{path,stops,planes:[]});airGroups.get(key).planes.push({id:a.id,a,rig,spec,x:a.x,z:a.z});continue}
    const state=makeVehicleState(path,a,stops,spec);
    vehicles.set(a.id,{id:a.id,a,rig,path,spec,stops,junctions,state,passengers:[],arrival:0,pose:samplePath(path,state.s,state.dir),coaches:[],mode:'moving',blocked:0});
+  }
+  const city=items.filter(a=>!['runway','aircraft','transitStop'].includes(a.root.userData.cityKind)&&!isPedestrian(a.type)).map(a=>({x:a.x,z:a.z,height:obstacles.reduce((h,o)=>a.x>=o.minX&&a.x<=o.maxX&&a.z>=o.minZ&&a.z<=o.maxZ?Math.max(h,o.maxY):h,0)}));
+  for(const group of airGroups.values()){
+   for(const bay of makeFlightBays(group.path,group.stops,group.planes)){
+    const a=group.planes.find(p=>p.id===bay.id),flight=makeFlightPlan(bay.frame,bay.bay,city),state=makeFlightState(flight);
+    vehicles.set(a.id,{id:a.id,a:a.a,rig:a.rig,path:group.path,spec:a.spec,stops:group.stops,junctions:[],state,pose:state.pose,flight,passengers:[],arrival:0,coaches:[],mode:'boarding',blocked:0});
+   }
   }
   }else{
    const byId=new Map(items.map(x=>[x.id,x]));
@@ -137,7 +146,14 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
  function drive(dt){
   // Every car sees the previous positions of all vehicles, not just those already
   // updated in this frame. Sequential reservations also prevent crossing conflicts.
-  const active=[...vehicles.values()];
+  const air=[...vehicles.values()].filter(v=>v.flight),clearance=nextAirClearance(air,lastFlightId);
+  for(const v of air){
+   const before=v.state.phase,next=stepFlight(v.flight,v.state,dt,clearance===v.id);
+   if(before==='holding'&&next.phase==='taxi-out')lastFlightId=v.id;
+   if(next.flights>v.state.flights){v.arrival++;v.newArrival=true}
+   v.state=next;v.pose=next.pose;v.mode=next.mode;
+  }
+  const active=[...vehicles.values()].filter(v=>!v.flight);
   const reservations=new Map(active.map(v=>[v.id,{id:v.id,...v.pose,family:v.spec.family,length:v.spec.length,width:v.spec.width}]));
   // Vehicles closest to a junction can clear it first; waiting vehicles stay put.
   active.sort((a,b)=>b.blocked-a.blocked||a.id-b.id);
@@ -264,7 +280,8 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
    const lift=v.spec.family==='rail'?.20:v.spec.family==='runway'?.10:.055;
    if(v.spec.family==='rail'){
     const cars=makeTrain(v.a.root,v.rig);for(let i=0;i<cars.length;i++)pose(v.a.root,v.rig,v.a,v.coaches[i]||v.pose,{group:cars[i],lift});
-   }else pose(v.a.root,v.rig,v.a,v.pose,{lift});
+   }else if(v.flight)pose(v.a.root,v.rig,v.a,v.pose,{lift:v.pose.y,tilt:v.pose.pitch,bank:v.pose.bank});
+   else pose(v.a.root,v.rig,v.a,v.pose,{lift});
   }
   for(const p of people.values()){
    const v=vehicles.get(p.vehicle),zone=p.context.zone;
@@ -283,7 +300,9 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
   const count=family=>[...vehicles.values()].filter(v=>v.spec.family===family).length;
   function transitLabel(family,label){
    const list=[...vehicles.values()].filter(v=>v.spec.family===family),waiting=list.find(v=>v.state.wait>0),pass=list.reduce((n,v)=>n+v.passengers.filter(id=>people.get(id)?.mode==='seated').length,0);
-   return label+' '+(family==='rail'?'3 toa · ':'')+(waiting?'Đón khách '+Math.ceil(waiting.state.wait)+'s':'Đang chạy')+' · '+pass+' khách';
+   const airborne=family==='runway'?list.find(v=>v.flight&&!['boarding','holding'].includes(v.state.phase)):null;
+   const airLabel=airborne?({'taxi-out':'Ra đường băng',takeoff:'Cất cánh',climb:'Đang lên cao',cruise:'Bay quanh thành phố',approach:'Tiếp cận',landing:'Hạ cánh','taxi-in':'Về cổng'}[airborne.mode]||'Đang bay'):list.some(v=>v.mode==='holding')?'Chờ đường băng':null;
+   return label+' '+(family==='rail'?'3 toa · ':'')+(airLabel||(waiting?'Đón khách '+Math.ceil(waiting.state.wait)+'s':'Đang chạy'))+' · '+pass+' khách';
   }
   const active=[...people.values()];
   statusElement.textContent='🚗 '+count('road')+' xe · 🚶 '+active.length+' người · '+active.filter(p=>p.mode==='swim'||p.mode==='football').length+' thể thao | '+transitLabel('road','🚌')+' | '+transitLabel('rail','🚆')+' | '+transitLabel('runway','✈');
@@ -299,7 +318,7 @@ export function createUrbanRuntime(THREE,{scene,cache,selectables,statusElement}
   render();hud(now);
  }
  function diagnostics(){
-  return {time:elapsed,vehicles:[...vehicles.values()].map(v=>({id:v.id,type:v.a.type,pose:v.pose,mode:v.state.mode,wait:v.state.wait,stop:v.state.atStop,arrival:v.arrival,coaches:v.coaches,passengers:v.passengers.map(id=>({id,mode:people.get(id)?.mode}))})),
+  return {time:elapsed,vehicles:[...vehicles.values()].map(v=>({id:v.id,type:v.a.type,pose:v.pose,mode:v.state.mode,wait:v.state.wait,stop:v.state.atStop,arrival:v.arrival,coaches:v.coaches,flight:v.flight?{phase:v.state.phase,flights:v.state.flights,altitude:v.pose.y}:null,passengers:v.passengers.map(id=>({id,mode:people.get(id)?.mode}))})),
    people:[...people.values()].map(p=>({id:p.id,type:p.a.type,mode:p.mode,p:p.p,stop:p.stopId,vehicle:p.vehicle})),
    balls:[...balls.values()].map(b=>({x:b.x,z:b.z,kicks:b.lastKick,goals:b.goals})),
   };

@@ -40,7 +40,7 @@ export function urbanDemoState(now=Date.now()){
  ['city-station-v1',25,21.85],['city-airport-v1',56,-5],
  ['city-bus-stop-v1',-22.5,3.75],['city-bus-stop-v1',10.5,18.75],['city-bus-stop-v1',37.5,3.75],
  ['city-rail-platform-v1',25.5,26.1],['city-rail-platform-v1',31.5,45.9],
- ['city-air-gate-v1',50.0,-16.5,Math.PI/2],['city-air-gate-v1',50.0,13.5,Math.PI/2],
+ ['city-air-gate-v1',52.5,-16.5,Math.PI/2],['city-air-gate-v1',52.5,13.5,Math.PI/2],
  ])put(type,x,z,angle);
  const roads=new Set(),add=(x,z)=>roads.add(x+','+z);
  for(let x=-31.5;x<=31.5;x+=3){add(x,-16.5);add(x,1.5);add(x,16.5)}
@@ -84,8 +84,8 @@ export function urbanDemoState(now=Date.now()){
  for(let i=0;i<5;i++)person(i,23+i*1.0,26.2);
  person(0,24.2,23.85);person(1,25.7,23.85);
  for(let i=0;i<3;i++)person(i+2,30+i*1.1,46);
- for(let i=0;i<3;i++)person(i,50,-17.6+i*.85);
- for(let i=0;i<3;i++)person(i+2,50,12.4+i*.85);
+ for(let i=0;i<3;i++)person(i,52.5,-17.6+i*.85);
+ for(let i=0;i<3;i++)person(i+2,52.5,12.4+i*.85);
  for(let i=0;i<3;i++){person(i,-23+i*.65,3.75);person(i+1,10+i*.65,18.75);person(i+2,37+i*.65,3.75)}
  // Existing farm's nine beds are preserved, but moved to their own district.
  for(let k=0;k<s.plots.length;k++)s.layout['plot-'+k]={x:-43.5+Math.floor(k/3)*3,z:28.5+k%3*3,angle:0,stored:false};

@@ -67,7 +67,7 @@ test('grid placement snaps; roads always snap even with grid off; housed animals
 });
 function gestures(){
  const handlers={},called=[],canvas={setPointerCapture(){},addEventListener(n,fn){handlers[n]=fn}};
- const ctx=vm.createContext({urbanDemoMode:false,mobilityDemoMode:false,renderer:{domElement:canvas},THREE:{Raycaster:class{},Vector2:class{},MathUtils:{clamp:(n,a,b)=>Math.max(a,Math.min(b,n))}},landDraft:null,editing:null,care:null,game:{},zoom:1,target:{x:0,z:0},update(){called.push('pan')},closeStatus(){},pickAt:()=>({id:1}),layoutMenu:()=>called.push('select'),groundAt:e=>({x:e.clientX,z:e.clientY}),previewArrangeMove:()=>called.push('preview'),clearTimeout(){},setTimeout(){called.push('hold');return 1},notice(){},updatePreview(){}});
+ const ctx=vm.createContext({urbanDemoMode:false,mobilityDemoMode:false,renderer:{domElement:canvas},THREE:{Raycaster:class{},Vector2:class{},MathUtils:{clamp:(n,a,b)=>Math.max(a,Math.min(b,n))}},landDraft:null,editing:null,care:null,game:{land:{left:-15,right:15,top:-15,bottom:15}},navigationBounds:()=>({left:-15,right:15,top:-15,bottom:15}),minFarmZoom:()=>.65,zoom:1,target:{x:0,z:0},update(){called.push('pan')},closeStatus(){},pickAt:()=>({id:1}),layoutMenu:()=>called.push('select'),groundAt:e=>({x:e.clientX,z:e.clientY}),previewArrangeMove:()=>called.push('preview'),clearTimeout(){},setTimeout(){called.push('hold');return 1},notice(){},updatePreview(){}});
  vm.runInContext(section('const canvas=renderer.domElement','const directions=')+'\narrangeMode=true;',ctx);
  const send=(n,x,y,id=1)=>handlers[n]({clientX:x,clientY:y,pointerId:id});
  return {send,called,ctx,run:s=>vm.runInContext(s,ctx)};

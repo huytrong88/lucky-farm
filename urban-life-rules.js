@@ -125,7 +125,7 @@ export function stopMarkers(path,items){
   let nearest=null,d=Infinity;
   for(const m of path.markers){const p=samplePath(path,m.s),score=hypot(p,item);if(score<d){nearest=m;d=score}}
   // Only stops genuinely alongside the active route are actionable.
-  if(nearest&&d<(path.family==='road'?3.4:4.9)){
+  if(nearest&&d<(path.family==='road'?3.4:path.family==='runway'?8:4.9)){
    const s=clamp(nearest.s,path.min,path.max);
    stops.push({id:item.id,s,x:item.x,z:item.z,angle:item.angle||0,family:path.family});
   }

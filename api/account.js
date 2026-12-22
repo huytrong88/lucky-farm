@@ -31,7 +31,7 @@ export default async function handler(req,res){
 try{
 const action=req.query.action||'config', method=req.method;
 if(method!=='GET')sameOrigin(req);
-if(action==='config'&&method==='GET'){return json(res,200,{passwordLogin:!requestPiMode(req),plotSchema:2,piSandbox:process.env.PI_SANDBOX==='true',account:await session(req,false)})}
+if(action==='config'&&method==='GET'){return json(res,200,{passwordLogin:!requestPiMode(req),plotSchema:2,upgradeSchema:process.env.VERCEL_ENV==='preview'?0:1,piSandbox:process.env.PI_SANDBOX==='true',account:await session(req,false)})}
 if((action==='login'||action==='register')&&method==='POST'){
 const {provider,credential,pairCode}=req.body||{};let account;
 if(provider==='password'){if(requestPiMode(req))throw err(403,'Trong Pi chỉ đăng nhập bằng Pi Network');const {uid,name}=await credentialsAccount(req,action==='register');account={id:hash(provider+':'+uid),provider,name:String(name).slice(0,120)}}

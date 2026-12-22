@@ -1,26 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PLOT_TIERS,plotQuota,plotQuote,affordablePlots,planPlotPurchase,validPlotCount,hasVariablePlots,plotRead,plotWrite,plotStorageKey} from '../plot-rules.js';
+import {PLOT_PRICE,plotQuota,plotQuote,affordablePlots,planPlotPurchase,validPlotCount,hasVariablePlots,plotRead,plotWrite,plotStorageKey} from '../plot-rules.js';
 import {storedPlotIds} from '../farm-rules.js';
 import {reconcile} from '../sync-core.js';
 const original=()=>({coins:100000,xp:1234,plots:[{type:1,at:123},...Array(8).fill(null)],layout:{'plot-0':{x:1.5,z:7.5,angle:1,stored:false}},stock:[1,2,3,4,5],decor:[42],positions:{42:{x:10,z:12}},giftNet:-200});
-test('original unlock limits and costs unchanged',()=>{
-  assert.equal(plotQuota(1),9);assert.equal(plotQuota(3),18);assert.equal(plotQuota(5),27);assert.equal(plotQuota(50),117);
-  for(let t=0;t<PLOT_TIERS.length;t++){
-    const [lv,price]=PLOT_TIERS[t],owned=9+t*9;
-    assert.equal(plotQuote(owned,lv,9),price);
-    for(let split=1;split<9;split++)assert.equal(plotQuote(owned,lv,split)+plotQuote(owned+split,lv,9-split),price);
-    assert.equal(plotQuote(owned,lv,10),Infinity);
-  }
-});
-test('arbitrary quantities across tiers with exact original price',()=>{
-  assert.equal(plotQuote(9,5,11),567);assert.equal(plotQuote(9,5,18),1500);
-  let total=0;for(let i=9;i<27;i++)total+=plotQuote(i,5,1);assert.equal(total,1500);
-  assert.equal(affordablePlots(9,3,33),0);assert.equal(affordablePlots(9,3,100),3);
+test('fixed 40 xu at all levels, including beyond former 117 plot quota',()=>{
+ assert.equal(PLOT_PRICE,40);for(const l of [1,3,50,100]){assert.equal(plotQuota(l),Infinity);assert.equal(plotQuote(9,l,9),360);assert.equal(plotQuote(117,l,500),20000);}
+ assert.equal(plotQuote(9,1,11),440);assert.equal(affordablePlots(9,1,39),0);assert.equal(affordablePlots(9,1,100),2);
 });
 test('new plots stored, stable IDs, original game unchanged',()=>{
   const game=original(),before=structuredClone(game),plan=planPlotPurchase(game,5,11);
-  assert.equal(plan.cost,567);assert.equal(plan.state.coins,before.coins-567);
+  assert.equal(plan.cost,440);assert.equal(plan.state.coins,before.coins-440);
   assert.deepEqual(game,before);assert.deepEqual(plan.state.plots.slice(0,9),before.plots);
   assert.deepEqual(plan.state.layout['plot-0'],before.layout['plot-0']);
   for(const k of ['xp','stock','decor','positions','giftNet'])assert.deepEqual(plan.state[k],before[k]);
@@ -29,21 +19,23 @@ test('new plots stored, stable IDs, original game unchanged',()=>{
   const loaded=JSON.parse(JSON.stringify(plan.state));assert.equal(validPlotCount(loaded),true);
   loaded.layout['plot-9']={x:4.5,z:1.5,angle:0,stored:false};
   assert.equal(storedPlotIds(loaded.plots,loaded.layout).length,10);
-  const more=planPlotPurchase(loaded,5,7);assert.equal(more.state.plots.length,27);assert.deepEqual(more.state.layout['plot-9'],loaded.layout['plot-9']);assert.equal(more.state.coins,98500);
+  const more=planPlotPurchase(loaded,5,7);assert.equal(more.state.plots.length,27);assert.deepEqual(more.state.layout['plot-9'],loaded.layout['plot-9']);assert.equal(more.state.coins,99280);
 });
 test('invalid quantities, insufficient funds, duplicate IDs, and limits leave data alone',()=>{
   const game=original(),before=structuredClone(game);
-  for(const n of [-1,0,1.5,NaN,Infinity,10,100])assert.ok(planPlotPurchase(game,3,n).error);
-  assert.ok(planPlotPurchase({...game,coins:33},3,1).error);
+  for(const n of [-1,0,1.5,NaN,Infinity,1000000000])assert.ok(planPlotPurchase(game,3,n).error);
+  assert.ok(planPlotPurchase({...game,coins:39},3,1).error);
   assert.ok(planPlotPurchase({...game,layout:{...game.layout,'plot-9':{stored:false}}},3,1).error);
-  assert.ok(planPlotPurchase({...game,plots:Array(117).fill(null)},50,1).error);
+  assert.equal(planPlotPurchase({...game,plots:Array(117).fill(null)},1,10).state.plots.length,127);
+  assert.equal(planPlotPurchase({...game,coins:1e10},1,500000).error,'Kho dữ liệu đã gần đầy');
   assert.deepEqual(game,before);
 });
 test('legacy plot states accepted and arbitrary sizes require explicit schema',()=>{
   for(let n=9;n<=117;n+=9)assert.equal(validPlotCount({plots:Array(n).fill(null)}),true);
   assert.equal(validPlotCount({plots:Array(10).fill(null)}),false);
   for(let n=9;n<=117;n++)assert.equal(validPlotCount({plots:Array(n).fill(null),plotSlotsV2:true}),true);
-  for(const n of [0,8,118])assert.equal(validPlotCount({plots:Array(n).fill(null),plotSlotsV2:true}),false);
+  assert.equal(validPlotCount({plots:Array(118).fill(null),plotSlotsV2:true}),true);
+  for(const n of [0,8])assert.equal(validPlotCount({plots:Array(n).fill(null),plotSlotsV2:true}),false);
 });
 test('versioned guest snapshot safe from previous client overwriting legacy key',()=>{
   const old=original(),next=planPlotPurchase(old,3,3).state;

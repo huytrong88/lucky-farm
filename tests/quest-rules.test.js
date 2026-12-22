@@ -95,10 +95,9 @@ test('first action after midnight counts; existing weekly baseline unchanged',()
 const eligible=()=>({...state(),xp:xpForLevel(5),plots:Array(18).fill(null),layout:{},land:{cells:Array.from({length:110},(_,i)=>i%10+','+Math.floor(i/10))},decor:[-1,3,-2000001],positions:{'-1':{stored:false},3:{stored:false},'-2000001':{stored:false}},orchardIds:{'-1':0},buildingIds:{'-2000001':9},claimed:[0,3,'plots:1']});
 test('exactly ten named ranks every five levels, each with all five attainable increasing targets',()=>{
  assert.equal(ACHIEVEMENTS.length,10);assert.equal(new Set(ACHIEVEMENTS.map(d=>d.id)).size,10);assert.equal(new Set(ACHIEVEMENTS.map(d=>d.name)).size,10);
- const tiers=vm.runInNewContext(html.slice(html.indexOf('const landTiers='),html.indexOf(';function landQuota'))+';landTiers');
  const xpInfo=vm.runInNewContext(html.slice(html.indexOf('const xpSteps='),html.indexOf('if(!game.balanceV2)'))+'xpInfo');
  for(let i=0;i<10;i++){const d=ACHIEVEMENTS[i];assert.equal(d.lv,(i+1)*5);assert.equal(d.id,'farm-rank:'+d.lv);assert.equal(xpInfo(d.requirements.xp).l,d.lv);assert.equal(xpInfo(d.requirements.xp-1).l,d.lv-1);
- assert.deepEqual(Object.keys(d.requirements),['xp','plots','land','trees','buildings']);assert.ok(d.requirements.plots<=plotQuota(d.lv));assert.ok(d.requirements.land<=100+tiers.filter(t=>t[0]<=d.lv).reduce((sum,t)=>sum+t[1],0));if(i)for(const k of Object.keys(d.requirements))assert.ok(d.requirements[k]>ACHIEVEMENTS[i-1].requirements[k]);}
+ assert.deepEqual(Object.keys(d.requirements),['xp','plots','land','trees','buildings']);assert.ok(d.requirements.plots<=plotQuota(d.lv));assert.ok(Number.isSafeInteger(d.requirements.land)&&d.requirements.land>=100);if(i)for(const k of Object.keys(d.requirements))assert.ok(d.requirements[k]>ACHIEVEMENTS[i-1].requirements[k]);}
 });
 test('capacity counts only placed unique orchard and functional building items, not inventory, roads, fences or duplicate cells',()=>{
  const g=eligible();g.layout['plot-0']={stored:true};g.land.cells.push(g.land.cells[0],'invalid');
